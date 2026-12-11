@@ -1,0 +1,78 @@
+CTI ADVISORY SURVEILLANCE - COMMANDS
+Run PowerShell from the repository folder (Codebase\).
+
+FIRST-TIME SETUP
+----------------
+.\setup.bat
+# Or manually:
+py -3 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m pip install -r requirements-desktop.txt
+if (-not (Test-Path config.json)) { Copy-Item config.example.json config.json }
+
+PREFLIGHT DIAGNOSTICS (NO SECRETS PRINTED)
+------------------------------------------
+.\.venv\Scripts\python.exe -m src.pipeline --check
+
+MANUALLY RUN THE PIPELINE
+-------------------------
+# Scan previous local calendar day:
+.\run_daily.bat
+# or:
+.\.venv\Scripts\python.exe -m src.pipeline
+
+# Scan the last 24 hours ending now:
+.\run_now.bat
+# or:
+.\.venv\Scripts\python.exe -m src.pipeline --now
+
+# Scan a wider time window (example: 72 hours):
+.\.venv\Scripts\python.exe -m src.pipeline --hours 72
+
+# Reprocess articles already recorded in the cache:
+.\.venv\Scripts\python.exe -m src.pipeline --force
+
+DRY-RUN DUPLICATE MERGES
+------------------------
+.\.venv\Scripts\python.exe -m src.pipeline --dry-run-merges
+
+PROCESS ANALYST-REVIEWED WORKBOOKS (AND MANUAL_ADVISORY_LINKS)
+--------------------------------------------------------------
+.\.venv\Scripts\python.exe -m src.pipeline --process-reviewed
+
+REFRESH EXISTING REPORTS
+------------------------
+.\.venv\Scripts\python.exe -m src.pipeline --refresh-reports
+
+LAUNCH DESKTOP APP
+------------------
+.\run_app.bat
+# or:
+.\.venv\Scripts\python.exe main.py
+
+RUN TESTS
+---------
+.\.venv\Scripts\python.exe -m unittest discover -s . -p "test_*.py" -v
+
+OPTIONAL: REGISTER A DAILY SCHEDULE (05:00)
+-------------------------------------------
+.\schedule_task.ps1
+.\schedule_task.ps1 -At "06:30"
+
+SHOW ALL PIPELINE OPTIONS
+-------------------------
+.\.venv\Scripts\python.exe -m src.pipeline --help
+
+
+# Multi-Organization CLI (Phase 2, default org = vil)
+.\.venv\Scripts\python.exe -m src.pipeline --org vil --check
+.\.venv\Scripts\python.exe -m src.pipeline --org vil --now
+.\.venv\Scripts\python.exe -m src.pipeline --org <org_id> --now
+.\.venv\Scripts\python.exe -m src.pipeline --org <org_id> --process-reviewed
+
+# Phase 3: Profiling & Optional Rust Core (PyO3 + maturin)
+.\.venv\Scripts\python.exe -m src.pipeline --profile --now
+# Force Rust (raises if cti_core not built) or pure-Python fallback:
+#   set CTI_USE_RUST=1   (or 0 / auto)
+# Build native cti_core (requires Rust + MSVC + maturin):
+#   cd rust\cti_core && ..\..\.venv\Scripts\maturin.exe develop --release

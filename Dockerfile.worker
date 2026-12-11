@@ -1,0 +1,19 @@
+FROM python:3.12-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    CTI_SECRETS_BACKEND=db
+
+WORKDIR /app
+
+COPY requirements.txt requirements-server.txt ./
+RUN pip install --no-cache-dir -r requirements-server.txt
+
+COPY src ./src
+COPY app_backend ./app_backend
+COPY worker_main.py server_main.py main.py config.example.json ./
+COPY *.xlsx *.docx ./
+COPY data ./data
+
+RUN mkdir -p /app/shared_data
+CMD ["python", "worker_main.py", "--daily-hour", "5", "--poll-seconds", "60"]

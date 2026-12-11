@@ -1,0 +1,93 @@
+CTI ADVISORY SURVEILLANCE — LIFE SAVER PACK (OPERATOR RUNBOOK)
+================================================================
+
+1. DAILY ROUTINE (10 MINUTES)
+-----------------------------
+Step 1: Run the daily scan (or verify the 05:00 scheduled task ran):
+        .\run_daily.bat
+        (Or use .\run_now.bat to scan the last 24 hours up to right now.)
+
+Step 2: Review staged workbooks in reports\daily\YYYY-MM-DD\:
+        - Daily_Telecom_Advisories_YYYY-MM-DD.xlsx
+        - Daily_Vendor_Advisories_YYYY-MM-DD.xlsx
+        - Daily_Miscellaneous_Advisories_YYYY-MM-DD.xlsx
+        - Daily_Informational_Advisories_YYYY-MM-DD.xlsx
+        (Or review directly inside the CTI Advisory Studio desktop app.)
+
+Step 3: Optional manual URLs:
+        Add URLs (Col A), Analyst Notes (Col B), and Type Override (Col C) to:
+        reports\daily\Manual_Advisory_Links_YYYY-MM-DD.xlsx
+
+Step 4: Generate embedded report tabs, Word (.docx), PDFs, and update Masters:
+        .\.venv\Scripts\python.exe -m src.pipeline --process-reviewed
+
+2. CREDENTIALS & OWNERSHIP
+--------------------------
+NEVER store passwords or API keys in config.json, Git, Excel files, or logs.
+Credentials live in:
+- Windows User Environment Variables (CLI):
+  INOREADER_APP_ID, INOREADER_APP_KEY, INOREADER_TOKEN (or INOREADER_EMAIL + INOREADER_PASSWORD),
+  GEMINI_API_KEY, NVD_API_KEY, TENABLE_ACCESS_KEY, TENABLE_SECRET_KEY, OPENAI_API_KEY
+- Windows Credential Manager (Desktop App via keyring, namespaced per org as cti/<org_id>/<KEY>).
+
+MULTI-ORGANIZATION ISOLATION:
+- Default organization is "vil" (%LOCALAPPDATA%\CTIAdvisoryStudio\orgs\vil\).
+- Existing workspaces\default data migrates into orgs\vil with a .pre_vil_backup copy.
+- Newly added organizations start EMPTY and never use VIL templates, watchlists, inventory, or keys.
+- Use the top-bar Org Switcher in the Desktop App (or --org <id> in CLI) to switch organizations.
+
+IMPORTANT INOREADER NOTE:
+Inoreader API credentials alone are NOT sufficient: the Inoreader account MUST be
+subscribed to the security RSS/Atom feeds you want monitored. When transferring
+ownership to a new analyst/account, export OPML from the old Inoreader account and
+import it into the new Inoreader account.
+
+3. INPUT FILES & MAPPING WORKBOOKS
+----------------------------------
+- inventory.xlsx                    -> Application_Inventory sheet (your operated apps)
+- Global Telecom List.xlsx          -> CTI Watchlist sheet (Priority, Company / Operator)
+- Vendor List.xlsx                  -> Sheet1 (Vendor names)
+- Team Mapping.xlsx                 -> Team Mapping sheet (Team Name, Advisory Types, Triggers, Keywords, Email Ask)
+- Advisory Formats.xlsx             -> Actionable1..7, Patching1..4, Information1
+- Detailed Advisory Report Format.docx -> Branded Word report template
+
+4. NEW-LAPTOP SETUP
+-------------------
+1. Copy the repository folder outside OneDrive (or exclude .venv, data, logs, reports from OneDrive sync).
+2. Run .\setup.bat
+3. Set Windows User Environment Variables (or enter keys in Desktop App -> Settings).
+4. Import your Inoreader OPML subscriptions if using a new Inoreader account.
+5. Run: .\.venv\Scripts\python.exe -m src.pipeline --check
+
+5. COMMON ERRORS & EXACT FIXES
+------------------------------
+- "Workbook is locked (open in Excel?) — saved to ..._retry_<timestamp>.xlsx":
+  Close the open workbook in Excel and re-run --process-reviewed.
+- "Inoreader authorization failed (HTTP 401/403)":
+  Refresh INOREADER_TOKEN or verify INOREADER_EMAIL + INOREADER_PASSWORD + APP_ID/APP_KEY.
+- "Gemini disabled for the rest of this run (HTTP 404 / 429)":
+  Check gemini.model in config.json (or wait for quota reset). Rule fallback keeps running automatically.
+- Corporate HTTPS inspection SSL error:
+  Ensure truststore>=0.9 is installed in .venv; Python uses Windows OS trust store automatically.
+- Desktop app says "Already running":
+  Only one instance can run at a time (Windows mutex protects SQLite & Excel). Close the existing window.
+
+6. BACKUPS & DISASTER RECOVERY
+------------------------------
+Back up regularly:
+- data\advisory_cache.db (seen items, human dedup decisions, sent ledger)
+- data\auth.db (local user accounts & audit log)
+- reports\ (Master archives + daily history used for 30-day dedup)
+- Your customized inventory.xlsx, watchlists, Team Mapping.xlsx, and templates
+
+If data\advisory_cache.db is lost/corrupt:
+The pipeline rebuilds an empty DB automatically on next run. Warn analysts that
+historical seen-item and sent-content memory was reset.
+
+7. HANDOVER CHECKLIST
+---------------------
+[ ] Verify .\.venv\Scripts\python.exe -m src.pipeline --check passes.
+[ ] Export Inoreader OPML feed list and transfer ownership.
+[ ] Confirm Windows Credential Manager / env vars are set on new operator profile.
+[ ] Change default admin/analyst passwords on first desktop login.
+[ ] Test a dry-run scan and --process-reviewed end-to-end.

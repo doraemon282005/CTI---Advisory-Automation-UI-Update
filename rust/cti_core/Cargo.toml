@@ -1,0 +1,20 @@
+[package]
+name = "cti_core"
+version = "0.1.0"
+edition = "2021"
+description = "PyO3 native accelerator crate for CTI Advisory Studio"
+
+[lib]
+name = "cti_core"
+crate-type = ["cdylib"]
+
+[dependencies]
+pyo3 = { version = "0.22", features = ["extension-module"] }
+aho-corasick = "1.1"
+md-5 = "0.10"
+regex = "1.11"
+url = "2.5"
+reqwest = { version = "0.12", default-features = false, features = ["json", "gzip", "brotli", "deflate", "rustls-tls-native-roots"] }
+tokio = { version = "1.40", features = ["rt-multi-thread", "time", "sync"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"

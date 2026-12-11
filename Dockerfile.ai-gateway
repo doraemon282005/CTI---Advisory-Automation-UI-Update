@@ -1,0 +1,24 @@
+# Zero-asset isolated AI gateway container.
+# Physically excludes inventory.xlsx, watchlists, Team Mapping.xlsx, and databases.
+FROM python:3.12-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1
+
+WORKDIR /app
+
+RUN pip install --no-cache-dir requests>=2.31.0 urllib3>=2.0.0 truststore>=0.9.0
+
+COPY src/__init__.py src/__init__.py
+COPY src/rust_bridge.py src/rust_bridge.py
+COPY src/net.py src/net.py
+COPY src/text_utils.py src/text_utils.py
+COPY src/ai_gateway.py src/ai_gateway.py
+COPY src/ai_evaluator.py src/ai_evaluator.py
+COPY src/ai_worker.py src/ai_worker.py
+
+RUN useradd --create-home --uid 10001 aiworker
+USER aiworker
+
+EXPOSE 8090
+CMD ["python", "-m", "src.ai_worker", "--http", "--host", "0.0.0.0", "--port", "8090"]

@@ -1,0 +1,680 @@
+"""Synchronized multi-user database backend (PostgreSQL 16+ or SQLite WAL).
+
+Provides:
+- Unified SQL execution across PostgreSQL (``postgresql://...``) and SQLite (``sqlite:///...`` / file path).
+- Optimistic concurrency control (``version`` column) for concurrent analyst edits/approvals.
+- Atomic published ledger, distributed per-org job locks, persistent job state, and encrypted org secrets.
+"""
+from __future__ import annotations
+
+import base64
+import hashlib
+import hmac
+import json
+import os
+import sqlite3
+import threading
+import time
+from contextlib import contextmanager
+from datetime import datetime
+from pathlib import Path
+from typing import Any, Dict, Iterator, List, Optional, Sequence, Tuple
+from urllib.parse import quote, unquote
+
+
+class ConcurrencyConflictError(RuntimeError):
+    """Raised when two users attempt to update the same advisory version concurrently."""
+
+
+def is_postgres_url(db_url: str) -> bool:
+    low = str(db_url or "").strip().lower()
+    return low.startswith(("postgresql://", "postgres://"))
+
+
+def normalize_postgres_url(db_url: str) -> str:
+    """Percent-encode special characters (like '@') in unencoded userinfo credentials."""
+    raw = str(db_url or "").strip()
+    if "://" not in raw:
+        return raw
+    scheme, rest = raw.split("://", 1)
+    if "/" in rest:
+        authority, tail = rest.split("/", 1)
+        suffix = "/" + tail
+    elif "?" in rest:
+        authority, tail = rest.split("?", 1)
+        suffix = "?" + tail
+    else:
+        authority, suffix = rest, ""
+    if "@" not in authority:
+        return raw
+    userinfo, hostport = authority.rsplit("@", 1)
+    if ":" in userinfo:
+        user, password = userinfo.split(":", 1)
+        safe_userinfo = f"{quote(unquote(user), safe='')}:{quote(unquote(password), safe='')}"
+    else:
+        safe_userinfo = quote(unquote(userinfo), safe="")
+    return f"{scheme}://{safe_userinfo}@{hostport}{suffix}"
+
+
+def _sqlite_path_from_url(db_url: str) -> str:
+    raw = str(db_url or "").strip()
+    if raw.startswith("sqlite:///"):
+        return raw[len("sqlite:///"):]
+    if raw.startswith("sqlite://"):
+        return raw[len("sqlite://"):]
+    return raw
+
+
+_SQLITE_TABLES = """
+CREATE TABLE IF NOT EXISTS users (
+    username TEXT PRIMARY KEY,
+    display_name TEXT NOT NULL DEFAULT '',
+    role TEXT NOT NULL CHECK (role IN ('admin', 'reviewer', 'viewer')),
+    password_hash TEXT NOT NULL,
+    disabled INTEGER NOT NULL DEFAULT 0,
+    must_change_password INTEGER NOT NULL DEFAULT 1,
+    failed_attempts INTEGER NOT NULL DEFAULT 0,
+    locked_until REAL NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS sessions (
+    token_hash TEXT PRIMARY KEY,
+    username TEXT NOT NULL,
+    role TEXT NOT NULL,
+    active_org_id TEXT NOT NULL DEFAULT 'vil',
+    expires_at REAL NOT NULL,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS organizations (
+    org_id TEXT PRIMARY KEY,
+    display_name TEXT NOT NULL,
+    is_vil INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    created_by TEXT NOT NULL DEFAULT 'system'
+);
+CREATE TABLE IF NOT EXISTS user_org_memberships (
+    username TEXT NOT NULL,
+    org_id TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (username, org_id)
+);
+CREATE TABLE IF NOT EXISTS audit_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ts TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    actor TEXT NOT NULL,
+    action TEXT NOT NULL,
+    entity TEXT NOT NULL DEFAULT '',
+    summary TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS org_secrets (
+    org_id TEXT NOT NULL,
+    secret_key TEXT NOT NULL,
+    ciphertext TEXT NOT NULL,
+    updated_by TEXT NOT NULL DEFAULT 'system',
+    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (org_id, secret_key)
+);
+CREATE TABLE IF NOT EXISTS advisories (
+    org_id TEXT NOT NULL,
+    scan_date TEXT NOT NULL,
+    advisory_id TEXT NOT NULL,
+    category TEXT NOT NULL DEFAULT 'miscellaneous',
+    review_decision TEXT NOT NULL DEFAULT 'Selected',
+    advisory_type TEXT NOT NULL DEFAULT 'Patching',
+    severity TEXT NOT NULL DEFAULT 'UNASSESSED',
+    advisory_heading TEXT NOT NULL DEFAULT '',
+    approved_source_hash TEXT NOT NULL DEFAULT '',
+    approved_by TEXT NOT NULL DEFAULT '',
+    approved_at TEXT NOT NULL DEFAULT '',
+    published_by TEXT NOT NULL DEFAULT '',
+    published_at TEXT NOT NULL DEFAULT '',
+    version INTEGER NOT NULL DEFAULT 1,
+    payload_json TEXT NOT NULL,
+    updated_by TEXT NOT NULL DEFAULT '',
+    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (org_id, scan_date, advisory_id)
+);
+CREATE TABLE IF NOT EXISTS published_advisories (
+    org_id TEXT NOT NULL,
+    scan_date TEXT NOT NULL,
+    advisory_id TEXT NOT NULL,
+    category TEXT NOT NULL DEFAULT 'miscellaneous',
+    advisory_type TEXT NOT NULL DEFAULT 'Patching',
+    advisory_heading TEXT NOT NULL DEFAULT '',
+    severity TEXT NOT NULL DEFAULT 'UNASSESSED',
+    approved_by TEXT NOT NULL DEFAULT '',
+    approved_at TEXT NOT NULL DEFAULT '',
+    published_by TEXT NOT NULL DEFAULT '',
+    published_at TEXT NOT NULL DEFAULT '',
+    payload_json TEXT NOT NULL,
+    PRIMARY KEY (org_id, scan_date, advisory_id)
+);
+CREATE TABLE IF NOT EXISTS org_job_locks (
+    org_id TEXT PRIMARY KEY,
+    job_id TEXT NOT NULL,
+    owner_node TEXT NOT NULL DEFAULT '',
+    acquired_at REAL NOT NULL,
+    expires_at REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS distributed_jobs (
+    job_id TEXT PRIMARY KEY,
+    org_id TEXT NOT NULL,
+    job_type TEXT NOT NULL,
+    status TEXT NOT NULL,
+    stage TEXT NOT NULL DEFAULT '',
+    current_step INTEGER NOT NULL DEFAULT 0,
+    total_steps INTEGER NOT NULL DEFAULT 0,
+    percent INTEGER NOT NULL DEFAULT 0,
+    message TEXT NOT NULL DEFAULT '',
+    started_at TEXT NOT NULL DEFAULT '',
+    finished_at TEXT NOT NULL DEFAULT '',
+    result_json TEXT NOT NULL DEFAULT '{}',
+    error TEXT NOT NULL DEFAULT '',
+    logs_json TEXT NOT NULL DEFAULT '[]',
+    cancel_requested INTEGER NOT NULL DEFAULT 0,
+    updated_at REAL NOT NULL
+);
+"""
+
+_PG_TABLES = _SQLITE_TABLES.replace(
+    "id INTEGER PRIMARY KEY AUTOINCREMENT",
+    "id BIGSERIAL PRIMARY KEY",
+).replace("REAL", "DOUBLE PRECISION")
+
+
+class SyncDatabase:
+    """Thread-safe PostgreSQL / SQLite database facade for multi-user synchronized deployment."""
+
+    def __init__(self, db_url: str):
+        self.db_url = str(db_url or "").strip()
+        self.is_pg = is_postgres_url(self.db_url)
+        self._lock = threading.RLock()
+        self._pg_driver = None
+        if self.is_pg:
+            self._conn = self._connect_pg(self.db_url)
+        else:
+            path = _sqlite_path_from_url(self.db_url)
+            if path != ":memory:":
+                Path(path).parent.mkdir(parents=True, exist_ok=True)
+            self._conn = sqlite3.connect(path, timeout=10.0, check_same_thread=False)
+            self._conn.row_factory = sqlite3.Row
+            self._conn.execute("PRAGMA busy_timeout=10000;")
+            self._conn.execute("PRAGMA journal_mode=WAL;")
+            self._conn.execute("PRAGMA synchronous=NORMAL;")
+        self.init_schema()
+
+    def _connect_pg(self, url: str):
+        safe_url = normalize_postgres_url(url)
+        try:
+            import psycopg
+            from psycopg.rows import dict_row
+
+            self._pg_driver = "psycopg"
+            return psycopg.connect(safe_url, row_factory=dict_row, autocommit=False)
+        except ImportError:
+            import psycopg2
+            import psycopg2.extras
+
+            self._pg_driver = "psycopg2"
+            conn = psycopg2.connect(safe_url)
+            conn.autocommit = False
+            return conn
+
+    def _adapt_sql(self, sql: str) -> str:
+        return sql.replace("?", "%s") if self.is_pg else sql
+
+    def init_schema(self) -> None:
+        with self._lock:
+            if self.is_pg:
+                cur = self._conn.cursor()
+                for stmt in _PG_TABLES.split(";"):
+                    s = stmt.strip()
+                    if s:
+                        cur.execute(s)
+                self._conn.commit()
+            else:
+                self._conn.executescript(_SQLITE_TABLES)
+                self._conn.commit()
+
+    def close(self) -> None:
+        with self._lock:
+            try:
+                self._conn.close()
+            except Exception:
+                pass
+
+    @contextmanager
+    def transaction(self) -> Iterator[None]:
+        with self._lock:
+            try:
+                yield
+                self._conn.commit()
+            except Exception:
+                try:
+                    self._conn.rollback()
+                except Exception:
+                    pass
+                raise
+
+    def execute(self, sql: str, params: Sequence[Any] = ()) -> int:
+        with self._lock:
+            adapted = self._adapt_sql(sql)
+            if self.is_pg:
+                cur = self._conn.cursor()
+                cur.execute(adapted, tuple(params))
+                self._conn.commit()
+                return int(cur.rowcount or 0)
+            cur = self._conn.execute(adapted, tuple(params))
+            self._conn.commit()
+            return int(cur.rowcount or 0)
+
+    def fetchone(self, sql: str, params: Sequence[Any] = ()) -> Optional[Dict[str, Any]]:
+        with self._lock:
+            adapted = self._adapt_sql(sql)
+            if self.is_pg:
+                cur = self._conn.cursor()
+                cur.execute(adapted, tuple(params))
+                row = cur.fetchone()
+                if row is None:
+                    return None
+                if isinstance(row, dict):
+                    return dict(row)
+                cols = [d[0] for d in cur.description]
+                return dict(zip(cols, row))
+            row = self._conn.execute(adapted, tuple(params)).fetchone()
+            return dict(row) if row is not None else None
+
+    def fetchall(self, sql: str, params: Sequence[Any] = ()) -> List[Dict[str, Any]]:
+        with self._lock:
+            adapted = self._adapt_sql(sql)
+            if self.is_pg:
+                cur = self._conn.cursor()
+                cur.execute(adapted, tuple(params))
+                rows = cur.fetchall()
+                if not rows:
+                    return []
+                if isinstance(rows[0], dict):
+                    return [dict(r) for r in rows]
+                cols = [d[0] for d in cur.description]
+                return [dict(zip(cols, r)) for r in rows]
+            rows = self._conn.execute(adapted, tuple(params)).fetchall()
+            return [dict(r) for r in rows]
+
+    # -- Advisory Repository with Optimistic Locking -----------------------
+    def upsert_daily_advisories(
+        self,
+        org_id: str,
+        scan_date: str,
+        records: Sequence[Dict[str, Any]],
+        *,
+        actor: str = "system",
+        replace_date: bool = False,
+    ) -> None:
+        now = datetime.now().isoformat(timespec="seconds")
+        with self.transaction():
+            if replace_date:
+                self._exec_in_tx("DELETE FROM advisories WHERE org_id = ? AND scan_date = ?", (org_id, scan_date))
+            for rec in records:
+                adv_id = str(rec.get("advisory_id") or "").strip()
+                if not adv_id:
+                    continue
+                payload = json.dumps(rec, ensure_ascii=False, default=str)
+                existing = self._fetchone_in_tx(
+                    "SELECT version FROM advisories WHERE org_id = ? AND scan_date = ? AND advisory_id = ?",
+                    (org_id, scan_date, adv_id),
+                )
+                if existing is None:
+                    self._exec_in_tx(
+                        "INSERT INTO advisories (org_id, scan_date, advisory_id, category, review_decision, "
+                        "advisory_type, severity, advisory_heading, approved_source_hash, approved_by, approved_at, "
+                        "published_by, published_at, version, payload_json, updated_by, updated_at) "
+                        "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                        (
+                            org_id, scan_date, adv_id,
+                            str(rec.get("route") or rec.get("category") or "miscellaneous"),
+                            str(rec.get("review_decision") or "Selected"),
+                            str(rec.get("advisory_type") or "Patching"),
+                            str(rec.get("severity") or "UNASSESSED"),
+                            str(rec.get("advisory_heading") or rec.get("title") or ""),
+                            str(rec.get("approved_source_hash") or ""),
+                            str(rec.get("approved_by") or ""),
+                            str(rec.get("approved_at") or ""),
+                            str(rec.get("published_by") or ""),
+                            str(rec.get("published_at") or ""),
+                            1,
+                            payload,
+                            actor,
+                            now,
+                        ),
+                    )
+                else:
+                    new_ver = int(existing["version"]) + 1
+                    self._exec_in_tx(
+                        "UPDATE advisories SET category=?, review_decision=?, advisory_type=?, severity=?, "
+                        "advisory_heading=?, approved_source_hash=?, approved_by=?, approved_at=?, "
+                        "published_by=?, published_at=?, version=?, payload_json=?, updated_by=?, updated_at=? "
+                        "WHERE org_id=? AND scan_date=? AND advisory_id=?",
+                        (
+                            str(rec.get("route") or rec.get("category") or "miscellaneous"),
+                            str(rec.get("review_decision") or "Selected"),
+                            str(rec.get("advisory_type") or "Patching"),
+                            str(rec.get("severity") or "UNASSESSED"),
+                            str(rec.get("advisory_heading") or rec.get("title") or ""),
+                            str(rec.get("approved_source_hash") or ""),
+                            str(rec.get("approved_by") or ""),
+                            str(rec.get("approved_at") or ""),
+                            str(rec.get("published_by") or ""),
+                            str(rec.get("published_at") or ""),
+                            new_ver,
+                            payload,
+                            actor,
+                            now,
+                            org_id, scan_date, adv_id,
+                        ),
+                    )
+
+    def update_advisory_optimistic(
+        self,
+        org_id: str,
+        scan_date: str,
+        advisory_id: str,
+        record: Dict[str, Any],
+        *,
+        expected_version: Optional[int],
+        actor: str = "analyst",
+    ) -> int:
+        """Update an advisory row, raising ConcurrencyConflictError if expected_version does not match."""
+        now = datetime.now().isoformat(timespec="seconds")
+        payload = json.dumps(record, ensure_ascii=False, default=str)
+        with self.transaction():
+            cur = self._fetchone_in_tx(
+                "SELECT version FROM advisories WHERE org_id = ? AND scan_date = ? AND advisory_id = ?",
+                (org_id, scan_date, advisory_id),
+            )
+            if cur is None:
+                self._exec_in_tx(
+                    "INSERT INTO advisories (org_id, scan_date, advisory_id, category, review_decision, "
+                    "advisory_type, severity, advisory_heading, approved_source_hash, approved_by, approved_at, "
+                    "published_by, published_at, version, payload_json, updated_by, updated_at) "
+                    "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                    (
+                        org_id, scan_date, advisory_id,
+                        str(record.get("route") or record.get("category") or "miscellaneous"),
+                        str(record.get("review_decision") or "Selected"),
+                        str(record.get("advisory_type") or "Patching"),
+                        str(record.get("severity") or "UNASSESSED"),
+                        str(record.get("advisory_heading") or record.get("title") or ""),
+                        str(record.get("approved_source_hash") or ""),
+                        str(record.get("approved_by") or ""),
+                        str(record.get("approved_at") or ""),
+                        str(record.get("published_by") or ""),
+                        str(record.get("published_at") or ""),
+                        1,
+                        payload,
+                        actor,
+                        now,
+                    ),
+                )
+                return 1
+            current_ver = int(cur["version"])
+            if expected_version is not None and int(expected_version) != current_ver:
+                raise ConcurrencyConflictError(
+                    "Advisory %s was modified by another user (expected version %s, current %s). Reload and retry."
+                    % (advisory_id, expected_version, current_ver)
+                )
+            next_ver = current_ver + 1
+            changed = self._exec_in_tx(
+                "UPDATE advisories SET category=?, review_decision=?, advisory_type=?, severity=?, "
+                "advisory_heading=?, approved_source_hash=?, approved_by=?, approved_at=?, "
+                "published_by=?, published_at=?, version=?, payload_json=?, updated_by=?, updated_at=? "
+                "WHERE org_id=? AND scan_date=? AND advisory_id=? AND version=?",
+                (
+                    str(record.get("route") or record.get("category") or "miscellaneous"),
+                    str(record.get("review_decision") or "Selected"),
+                    str(record.get("advisory_type") or "Patching"),
+                    str(record.get("severity") or "UNASSESSED"),
+                    str(record.get("advisory_heading") or record.get("title") or ""),
+                    str(record.get("approved_source_hash") or ""),
+                    str(record.get("approved_by") or ""),
+                    str(record.get("approved_at") or ""),
+                    str(record.get("published_by") or ""),
+                    str(record.get("published_at") or ""),
+                    next_ver,
+                    payload,
+                    actor,
+                    now,
+                    org_id, scan_date, advisory_id, current_ver,
+                ),
+            )
+            if changed == 0:
+                raise ConcurrencyConflictError("Concurrent modification detected for advisory %s" % advisory_id)
+            return next_ver
+
+    def list_advisory_versions(self, org_id: str, scan_date: str) -> Dict[str, int]:
+        rows = self.fetchall(
+            "SELECT advisory_id, version FROM advisories WHERE org_id = ? AND scan_date = ?",
+            (org_id, scan_date),
+        )
+        return {str(r["advisory_id"]): int(r["version"]) for r in rows}
+
+    def record_published_advisories(
+        self,
+        org_id: str,
+        scan_date: str,
+        records: Sequence[Dict[str, Any]],
+    ) -> int:
+        count = 0
+        with self.transaction():
+            for rec in records:
+                adv_id = str(rec.get("advisory_id") or "").strip()
+                if not adv_id:
+                    continue
+                payload = json.dumps(rec, ensure_ascii=False, default=str)
+                self._exec_in_tx(
+                    "INSERT INTO published_advisories (org_id, scan_date, advisory_id, category, advisory_type, "
+                    "advisory_heading, severity, approved_by, approved_at, published_by, published_at, payload_json) "
+                    "VALUES (?,?,?,?,?,?,?,?,?,?,?,?) "
+                    "ON CONFLICT(org_id, scan_date, advisory_id) DO UPDATE SET "
+                    "category=excluded.category, advisory_type=excluded.advisory_type, "
+                    "advisory_heading=excluded.advisory_heading, severity=excluded.severity, "
+                    "approved_by=excluded.approved_by, approved_at=excluded.approved_at, "
+                    "published_by=excluded.published_by, published_at=excluded.published_at, "
+                    "payload_json=excluded.payload_json",
+                    (
+                        org_id, scan_date, adv_id,
+                        str(rec.get("route") or rec.get("category") or "miscellaneous"),
+                        str(rec.get("advisory_type") or "Patching"),
+                        str(rec.get("advisory_heading") or rec.get("title") or ""),
+                        str(rec.get("severity") or "UNASSESSED"),
+                        str(rec.get("approved_by") or ""),
+                        str(rec.get("approved_at") or ""),
+                        str(rec.get("published_by") or ""),
+                        str(rec.get("published_at") or ""),
+                        payload,
+                    ),
+                )
+                count += 1
+        return count
+
+    def list_published_advisories(self, org_id: str, scan_date: Optional[str] = None) -> List[Dict[str, Any]]:
+        if scan_date:
+            rows = self.fetchall(
+                "SELECT payload_json FROM published_advisories WHERE org_id = ? AND scan_date = ? ORDER BY published_at DESC",
+                (org_id, scan_date),
+            )
+        else:
+            rows = self.fetchall(
+                "SELECT payload_json FROM published_advisories WHERE org_id = ? ORDER BY scan_date DESC, published_at DESC",
+                (org_id,),
+            )
+        out: List[Dict[str, Any]] = []
+        for r in rows:
+            try:
+                out.append(json.loads(r["payload_json"]))
+            except (ValueError, TypeError):
+                pass
+        return out
+
+    # -- Distributed Org Job Locks & Job State -----------------------------
+    def try_acquire_org_lock(self, org_id: str, job_id: str, ttl_seconds: int = 3600, owner_node: str = "") -> bool:
+        now = time.time()
+        exp = now + max(10, int(ttl_seconds))
+        with self.transaction():
+            self._exec_in_tx("DELETE FROM org_job_locks WHERE org_id = ? AND expires_at <= ?", (org_id, now))
+            existing = self._fetchone_in_tx("SELECT job_id FROM org_job_locks WHERE org_id = ?", (org_id,))
+            if existing is not None:
+                return False
+            self._exec_in_tx(
+                "INSERT INTO org_job_locks (org_id, job_id, owner_node, acquired_at, expires_at) VALUES (?,?,?,?,?)",
+                (org_id, job_id, owner_node or os.environ.get("COMPUTERNAME", "node"), now, exp),
+            )
+            return True
+
+    def release_org_lock(self, org_id: str, job_id: Optional[str] = None) -> None:
+        if job_id:
+            self.execute("DELETE FROM org_job_locks WHERE org_id = ? AND job_id = ?", (org_id, job_id))
+        else:
+            self.execute("DELETE FROM org_job_locks WHERE org_id = ?", (org_id,))
+
+    def upsert_job_state(self, snap: Dict[str, Any]) -> None:
+        now = time.time()
+        self.execute(
+            "INSERT INTO distributed_jobs (job_id, org_id, job_type, status, stage, current_step, total_steps, "
+            "percent, message, started_at, finished_at, result_json, error, logs_json, cancel_requested, updated_at) "
+            "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) "
+            "ON CONFLICT(job_id) DO UPDATE SET "
+            "status=excluded.status, stage=excluded.stage, current_step=excluded.current_step, "
+            "total_steps=excluded.total_steps, percent=excluded.percent, message=excluded.message, "
+            "finished_at=excluded.finished_at, result_json=excluded.result_json, error=excluded.error, "
+            "logs_json=excluded.logs_json, updated_at=excluded.updated_at",
+            (
+                str(snap["job_id"]),
+                str(snap.get("org_id") or "vil"),
+                str(snap.get("job_type") or ""),
+                str(snap.get("status") or "idle"),
+                str(snap.get("stage") or ""),
+                int(snap.get("current") or 0),
+                int(snap.get("total") or 0),
+                int(snap.get("percent") or 0),
+                str(snap.get("message") or ""),
+                str(snap.get("started_at") or ""),
+                str(snap.get("finished_at") or ""),
+                json.dumps(snap.get("result"), default=str) if snap.get("result") is not None else "null",
+                str(snap.get("error") or ""),
+                json.dumps(snap.get("logs") or [], default=str),
+                1 if snap.get("cancel_requested") else 0,
+                now,
+            ),
+        )
+
+    def request_job_cancel(self, org_id: str) -> bool:
+        changed = self.execute(
+            "UPDATE distributed_jobs SET cancel_requested = 1 WHERE org_id = ? AND status = 'running'",
+            (org_id,),
+        )
+        return changed > 0
+
+    def is_job_cancel_requested(self, job_id: str) -> bool:
+        row = self.fetchone("SELECT cancel_requested FROM distributed_jobs WHERE job_id = ?", (job_id,))
+        return bool(row and int(row.get("cancel_requested") or 0) == 1)
+
+    def get_latest_org_job(self, org_id: str) -> Optional[Dict[str, Any]]:
+        row = self.fetchone(
+            "SELECT * FROM distributed_jobs WHERE org_id = ? ORDER BY updated_at DESC LIMIT 1",
+            (org_id,),
+        )
+        if not row:
+            return None
+        try:
+            result = json.loads(row["result_json"]) if row.get("result_json") else None
+        except (ValueError, TypeError):
+            result = None
+        try:
+            logs = json.loads(row["logs_json"]) if row.get("logs_json") else []
+        except (ValueError, TypeError):
+            logs = []
+        return {
+            "job_id": row["job_id"],
+            "org_id": row["org_id"],
+            "job_type": row["job_type"],
+            "status": row["status"],
+            "stage": row["stage"],
+            "current": int(row["current_step"] or 0),
+            "total": int(row["total_steps"] or 0),
+            "percent": int(row["percent"] or 0),
+            "message": row["message"],
+            "started_at": row["started_at"] or None,
+            "finished_at": row["finished_at"] or None,
+            "result": result,
+            "error": row["error"] or None,
+            "logs": logs,
+        }
+
+    # -- Internal tx helpers (caller holds self._lock) ---------------------
+    def _exec_in_tx(self, sql: str, params: Sequence[Any]) -> int:
+        adapted = self._adapt_sql(sql)
+        if self.is_pg:
+            cur = self._conn.cursor()
+            cur.execute(adapted, tuple(params))
+            return int(cur.rowcount or 0)
+        cur = self._conn.execute(adapted, tuple(params))
+        return int(cur.rowcount or 0)
+
+    def _fetchone_in_tx(self, sql: str, params: Sequence[Any]) -> Optional[Dict[str, Any]]:
+        adapted = self._adapt_sql(sql)
+        if self.is_pg:
+            cur = self._conn.cursor()
+            cur.execute(adapted, tuple(params))
+            row = cur.fetchone()
+            if row is None:
+                return None
+            if isinstance(row, dict):
+                return dict(row)
+            cols = [d[0] for d in cur.description]
+            return dict(zip(cols, row))
+        row = self._conn.execute(adapted, tuple(params)).fetchone()
+        return dict(row) if row is not None else None
+
+
+# ---------------------------------------------------------------------------
+# Authenticated Encryption Helper for Multi-Node Org Secrets
+# ---------------------------------------------------------------------------
+def _derive_key(master_secret: str) -> bytes:
+    return hashlib.sha256(str(master_secret or "").encode("utf-8")).digest()
+
+
+def encrypt_secret(plaintext: str, master_secret: str) -> str:
+    """Encrypt a secret using keystream + HMAC-SHA256 (stdlib, zero extra dependency)."""
+    key = _derive_key(master_secret)
+    nonce = os.urandom(16)
+    data = plaintext.encode("utf-8")
+    stream = bytearray()
+    counter = 0
+    while len(stream) < len(data):
+        block = hashlib.sha256(key + nonce + counter.to_bytes(4, "big")).digest()
+        stream.extend(block)
+        counter += 1
+    ct = bytes(a ^ b for a, b in zip(data, stream[: len(data)]))
+    mac = hmac.new(key, nonce + ct, hashlib.sha256).digest()
+    return "v1$" + base64.urlsafe_b64encode(nonce + mac + ct).decode("ascii")
+
+
+def decrypt_secret(token: str, master_secret: str) -> str:
+    if not token or not token.startswith("v1$"):
+        raise ValueError("Invalid encrypted secret format")
+    raw = base64.urlsafe_b64decode(token[3:].encode("ascii"))
+    if len(raw) < 48:
+        raise ValueError("Truncated ciphertext")
+    nonce, mac, ct = raw[:16], raw[16:48], raw[48:]
+    key = _derive_key(master_secret)
+    expected = hmac.new(key, nonce + ct, hashlib.sha256).digest()
+    if not hmac.compare_digest(mac, expected):
+        raise ValueError("Secret authentication tag mismatch")
+    stream = bytearray()
+    counter = 0
+    while len(stream) < len(ct):
+        stream.extend(hashlib.sha256(key + nonce + counter.to_bytes(4, "big")).digest())
+        counter += 1
+    pt = bytes(a ^ b for a, b in zip(ct, stream[: len(ct)]))
+    return pt.decode("utf-8")

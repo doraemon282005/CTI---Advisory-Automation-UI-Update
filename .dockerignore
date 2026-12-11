@@ -1,0 +1,13 @@
+.git
+.venv
+__pycache__
+*.pyc
+test_*.py
+tests_support.py
+app_ui/node_modules
+dist
+pyinstaller_work
+logs
+reports
+data/cache
+.env
