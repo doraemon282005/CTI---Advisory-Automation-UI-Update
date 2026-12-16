@@ -74,3 +74,22 @@
 | Minimal `AIConfigView` + zero `matched_app`/`inventory.xlsx` exposure in LLM prompts | **OK** | `src/ai_gateway.py`, `src/ai_evaluator.py`, `src/config.py`, `src/pipeline.py` |
 | Pre-LLM DLP scrubber (`scrub_confidential_text`: private IPs, internal hosts, emails, paths, secrets) | **OK** | `src/ai_gateway.py` |
 | Isolated zero-asset AI worker (`stdin`/`stdout` & HTTP microservice) + `Dockerfile.ai-gateway` | **OK** | `src/ai_worker.py`, `src/ai_gateway.py`, `Dockerfile.ai-gateway`, `test_ai_isolation.py` |
+
+
+## Simultaneous Multi-User Synchronization Hardening
+
+| Area | Status | Key Files |
+|---|---|---|
+| Per-org cross-thread + OS byte/flock write lock (`acquire_org_write_lock`) & PG `pg_advisory_lock` | **OK** | `src/org_manager.py`, `src/db_backend.py`, `src/pipeline.py`, `app_backend/services.py` |
+| Postgres automatic connection health-check & reconnect (`_ensure_pg_conn`) | **OK** | `src/db_backend.py` |
+| Authoritative DB-first record overlay (`list_daily_advisories`, `updated_by`, `updated_at`, `version`) + concurrent distinct-row safety | **OK** | `src/db_backend.py`, `src/pipeline.py` |
+| Cross-replica live SSE polling from `distributed_jobs` (`JobRunner.sse_stream`) | **OK** | `app_backend/job_runner.py` |
+| React UI `Refresh` button, live 10s sync poll with unsaved-edit conflict banner, & `vN · user` badges | **OK** | `app_ui/src/types.ts`, `app_ui/src/views/ReviewAdvisoriesView.tsx`, `app_ui/src/components/AdvisoryDetailDrawer.tsx` |
+| Batched SQLite `mark_seen_many` + 30s `busy_timeout` + Docker Compose healthchecks/restarts | **OK** | `src/cache_db.py`, `docker-compose.yml`, `test_synchronized_deployment.py` |
+
+## Single-Click Executable & Rolling 24h Window
+
+| Area | Status | Key Files |
+|---|---|---|
+| Rolling `now - 24h -> now` default across UI, API, CLI, and `run_daily.bat` | **OK** | `app_ui/src/views/DailyScanView.tsx`, `app_backend/server.py`, `app_backend/api.py`, `app_backend/services.py`, `src/pipeline.py`, `run_daily.bat`, `test_pipeline_scan_window.py` |
+| Single-click standalone `--onefile` executable (`CTI Advisory Studio.exe`) + sidecar `.env` multi-user support + isolated `--smoke-test` | **OK** | `desktop/launcher.py`, `build/cti_advisory_studio.spec`, `build/build_windows.ps1` |

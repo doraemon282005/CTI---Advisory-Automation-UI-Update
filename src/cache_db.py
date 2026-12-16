@@ -53,6 +53,7 @@ class AdvisoryCacheDB:
         self.conn.row_factory = sqlite3.Row
         self.conn.execute("PRAGMA busy_timeout=5000;")
         self.conn.execute("PRAGMA journal_mode=WAL;")
+        self.conn.execute("PRAGMA synchronous=NORMAL;")
         self.conn.executescript(_SCHEMA)
         self.conn.commit()
 
@@ -87,6 +88,25 @@ class AdvisoryCacheDB:
                 (str(article_id), title, source, matched_app, severity, ts),
             )
             self.conn.commit()
+
+    def mark_seen_many(self, items: Iterable[Tuple[object, object, object, object, object]]) -> int:
+        """Batch-insert processed articles in a single transaction to minimize SQLite write contention."""
+        ts = int(time.time())
+        rows = [
+            (str(aid), title, source, matched_app, severity, ts)
+            for aid, title, source, matched_app, severity in items
+            if aid is not None and str(aid).strip()
+        ]
+        if not rows:
+            return 0
+        with self._lock:
+            self.conn.executemany(
+                "INSERT OR REPLACE INTO processed_advisories "
+                "(article_id, title, source, matched_app, severity, first_seen_ts) VALUES (?,?,?,?,?,?)",
+                rows,
+            )
+            self.conn.commit()
+        return len(rows)
 
     def delete_seen(self, article_ids: Iterable[str]) -> int:
         """Remove processed state for selected articles so they can be reprocessed."""

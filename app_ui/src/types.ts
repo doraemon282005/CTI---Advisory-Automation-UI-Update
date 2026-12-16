@@ -1,4 +1,4 @@
-export type ViewTab = "scan" | "review" | "reports" | "files" | "settings" | "users";
+export type ViewTab = "overview" | "scan" | "review" | "reports" | "files" | "settings" | "users";
 
 export type CategoryKey = "telecom" | "vendor" | "miscellaneous" | "informational";
 
@@ -197,6 +197,8 @@ export interface AdvisoryRecord {
   approved_at?: string;
   published_by?: string;
   published_at?: string;
+  updated_by?: string;
+  updated_at?: string;
   approval_valid?: boolean;
   source_set_hash?: string;
 }

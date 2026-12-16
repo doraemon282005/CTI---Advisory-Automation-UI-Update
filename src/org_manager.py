@@ -5,10 +5,14 @@ import json
 import os
 import re
 import shutil
+import sys
 import tempfile
+import threading
+import time
+from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple, Union
+from typing import Any, Dict, Iterator, List, Optional, Tuple, Union
 
 from .config import BASE_DIR, Config, get_default_app_data_dir
 from .workspace_manager import (
@@ -224,32 +228,33 @@ def bootstrap_org_workspace(
     ws = Path(org_dir).resolve()
     is_vil = clean_id == DEFAULT_ORG_ID
 
-    if is_vil:
-        info = bootstrap_workspace(ws, defaults_dir=defaults_dir)
-    else:
-        for rel in ("", "data", "reports", "reports/daily", "logs"):
-            (ws / rel).mkdir(parents=True, exist_ok=True)
-        cfg_path = ws / "config.json"
-        cfg = Config(workspace_dir=ws, apply_env=False, org_id=clean_id)
-        if not cfg_path.exists():
-            cfg.save_non_secret_config(cfg_path)
-        info = {
-            "workspace_dir": str(ws),
-            "defaults_dir": "",
-            "seeded": [],
-            "missing_defaults": [spec["filename"] for spec in PREDEFINED_FILES.values()],
-        }
+    with acquire_org_write_lock(ws):
+        if is_vil:
+            info = bootstrap_workspace(ws, defaults_dir=defaults_dir)
+        else:
+            for rel in ("", "data", "reports", "reports/daily", "logs"):
+                (ws / rel).mkdir(parents=True, exist_ok=True)
+            cfg_path = ws / "config.json"
+            cfg = Config(workspace_dir=ws, apply_env=False, org_id=clean_id)
+            if not cfg_path.exists():
+                cfg.save_non_secret_config(cfg_path)
+            info = {
+                "workspace_dir": str(ws),
+                "defaults_dir": "",
+                "seeded": [],
+                "missing_defaults": [spec["filename"] for spec in PREDEFINED_FILES.values()],
+            }
 
-    meta_path = ws / ".org_meta.json"
-    meta = _load_json(meta_path)
-    meta["org_id"] = clean_id
-    meta["display_name"] = display_name or meta.get("display_name") or (DEFAULT_ORG_NAME if is_vil else clean_id.upper())
-    meta["is_vil"] = is_vil
-    meta.setdefault("created_at", datetime.now().isoformat(timespec="seconds"))
-    _save_json_atomic(meta_path, meta)
-    info["org_id"] = clean_id
-    info["is_vil"] = is_vil
-    return info
+        meta_path = ws / ".org_meta.json"
+        meta = _load_json(meta_path)
+        meta["org_id"] = clean_id
+        meta["display_name"] = display_name or meta.get("display_name") or (DEFAULT_ORG_NAME if is_vil else clean_id.upper())
+        meta["is_vil"] = is_vil
+        meta.setdefault("created_at", datetime.now().isoformat(timespec="seconds"))
+        _save_json_atomic(meta_path, meta)
+        info["org_id"] = clean_id
+        info["is_vil"] = is_vil
+        return info
 
 
 def get_org_onboarding_status(org_id: str, org_dir: Union[str, Path], defaults_dir: Optional[Union[str, Path]] = None) -> Dict[str, Any]:
@@ -266,3 +271,95 @@ def get_org_onboarding_status(org_id: str, org_dir: Union[str, Path], defaults_d
         "missing_or_invalid": missing_or_invalid,
         "files": files,
     }
+
+
+_ORG_THREAD_LOCKS_GUARD = threading.Lock()
+_ORG_THREAD_LOCKS: Dict[str, threading.RLock] = {}
+_ORG_LOCK_DEPTH = threading.local()
+
+
+def _get_org_thread_lock(key: str) -> threading.RLock:
+    with _ORG_THREAD_LOCKS_GUARD:
+        lock = _ORG_THREAD_LOCKS.get(key)
+        if lock is None:
+            lock = threading.RLock()
+            _ORG_THREAD_LOCKS[key] = lock
+        return lock
+
+
+@contextmanager
+def acquire_org_write_lock(org_dir: Union[str, Path], timeout_seconds: float = 30.0) -> Iterator[None]:
+    """Serialize all mutations to an organization's workbooks and files across threads & processes."""
+    ws = Path(org_dir).resolve()
+    ws.mkdir(parents=True, exist_ok=True)
+    key = str(ws)
+    t_lock = _get_org_thread_lock(key)
+    lock_path = ws / ".org_write.lock"
+    deadline = time.monotonic() + max(1.0, float(timeout_seconds))
+
+    if not t_lock.acquire(timeout=max(1.0, float(timeout_seconds))):
+        raise TimeoutError("Timed out waiting for in-process organization lock: %s" % ws.name)
+
+    depths: Dict[str, int] = getattr(_ORG_LOCK_DEPTH, "depths", None)
+    if depths is None:
+        depths = {}
+        _ORG_LOCK_DEPTH.depths = depths
+    current_depth = depths.get(key, 0)
+    depths[key] = current_depth + 1
+    if current_depth > 0:
+        # Same thread already holds the OS file lock; avoid self-blocking on a duplicate handle
+        try:
+            yield
+        finally:
+            depths[key] = current_depth
+            t_lock.release()
+        return
+
+    fh = None
+    locked_os = False
+    try:
+        fh = open(lock_path, "a+b")
+        # Ensure at least 1 byte exists for msvcrt byte-range locking on Windows
+        fh.seek(0, os.SEEK_END)
+        if fh.tell() == 0:
+            fh.write(b"0")
+            fh.flush()
+        while True:
+            try:
+                if sys.platform.startswith("win"):
+                    import msvcrt
+
+                    fh.seek(0)
+                    msvcrt.locking(fh.fileno(), msvcrt.LK_NBLCK, 1)
+                else:
+                    import fcntl
+
+                    fcntl.flock(fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                locked_os = True
+                break
+            except OSError:
+                if time.monotonic() >= deadline:
+                    raise TimeoutError("Timed out waiting for cross-process lock on organization '%s'" % ws.name)
+                time.sleep(0.025)
+        yield
+    finally:
+        depths[key] = current_depth
+        if fh is not None:
+            try:
+                if locked_os:
+                    if sys.platform.startswith("win"):
+                        import msvcrt
+
+                        fh.seek(0)
+                        msvcrt.locking(fh.fileno(), msvcrt.LK_UNLCK, 1)
+                    else:
+                        import fcntl
+
+                        fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
+            except OSError:
+                pass
+            try:
+                fh.close()
+            except OSError:
+                pass
+        t_lock.release()

@@ -19,12 +19,18 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.ai-gateway
+    restart: unless-stopped
     environment:
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       CTI_AI_GATEWAY_TOKEN: ${CTI_AI_GATEWAY_TOKEN:-change_me_gateway_token}
     # Isolated container: zero mount of inventory.xlsx, watchlists, or shared_data
     read_only: true
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8090/health', timeout=2)\""]
+      interval: 15s
+      timeout: 5s
+      retries: 5
     networks:
       - ai-net
     expose:
@@ -34,11 +40,12 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.api
+    restart: unless-stopped
     depends_on:
       postgres:
         condition: service_healthy
       ai-gateway:
-        condition: service_started
+        condition: service_healthy
     environment:
       CTI_DATABASE_URL: postgresql://cti_user:${POSTGRES_PASSWORD:-change_me_pg_password}@postgres:5432/cti_advisory
       CTI_APP_DATA_DIR: /app/shared_data
@@ -46,6 +53,11 @@ services:
       CTI_AI_GATEWAY_URL: http://ai-gateway:8090
       CTI_AI_GATEWAY_TOKEN: ${CTI_AI_GATEWAY_TOKEN:-change_me_gateway_token}
       CTI_REQUIRE_USER_SESSION: "1"
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=2)\""]
+      interval: 15s
+      timeout: 5s
+      retries: 5
     volumes:
       - org_workspaces:/app/shared_data
     networks:
@@ -61,11 +73,12 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.worker
+    restart: unless-stopped
     depends_on:
       postgres:
         condition: service_healthy
       ai-gateway:
-        condition: service_started
+        condition: service_healthy
     environment:
       CTI_DATABASE_URL: postgresql://cti_user:${POSTGRES_PASSWORD:-change_me_pg_password}@postgres:5432/cti_advisory
       CTI_APP_DATA_DIR: /app/shared_data
@@ -80,9 +93,12 @@ services:
 
   nginx:
     image: nginx:1.27-alpine
+    restart: unless-stopped
     depends_on:
-      - api-1
-      - api-2
+      api-1:
+        condition: service_healthy
+      api-2:
+        condition: service_healthy
     ports:
       - "8080:80"
     volumes:

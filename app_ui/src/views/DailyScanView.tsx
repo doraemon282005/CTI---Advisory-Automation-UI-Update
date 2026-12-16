@@ -1,8 +1,11 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
   ArrowRight,
+  Check,
   CheckCircle2,
+  Copy,
+  FilePlus2,
   Loader2,
   Play,
   RefreshCw,
@@ -10,6 +13,7 @@ import {
   Terminal,
 } from "lucide-react";
 import { api } from "../api";
+import { Button, Card, cn } from "../components/ui";
 import type { JobState, WorkspaceInfo } from "../types";
 
 interface Props {
@@ -44,7 +48,11 @@ export const DailyScanView: React.FC<Props> = ({
   const [hours, setHours] = useState<number>(24);
   const [force, setForce] = useState<boolean>(false);
   const [dryRun, setDryRun] = useState<boolean>(false);
-  const [endAtNow, setEndAtNow] = useState<boolean>(false);
+  const [endAtNow, setEndAtNow] = useState<boolean>(true);
+  const [logFilter, setLogFilter] = useState<"ALL" | "WARN_ERR">("ALL");
+  const [autoScroll, setAutoScroll] = useState<boolean>(true);
+  const [copiedLogs, setCopiedLogs] = useState<boolean>(false);
+
   const [manualUrl, setManualUrl] = useState<string>("");
   const [manualText, setManualText] = useState<string>("");
   const [manualNotes, setManualNotes] = useState<string>("");
@@ -55,12 +63,19 @@ export const DailyScanView: React.FC<Props> = ({
   const logEndRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    logEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [job.logs.length]);
+    if (autoScroll) {
+      logEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    }
+  }, [job.logs.length, autoScroll]);
 
   const running = job.status === "running";
   const inoreaderReady = workspace?.providers.inoreader.configured;
   const activeStageIndex = STAGES.findIndex((s) => s.key === job.stage);
+
+  const filteredLogs = useMemo(() => {
+    if (logFilter === "ALL") return job.logs;
+    return job.logs.filter((l) => l.level === "WARNING" || l.level === "ERROR");
+  }, [job.logs, logFilter]);
 
   const handleStart = async () => {
     setErr(null);
@@ -107,82 +122,85 @@ export const DailyScanView: React.FC<Props> = ({
     }
   };
 
+  const handleCopyLogs = () => {
+    if (!filteredLogs.length) return;
+    navigator.clipboard?.writeText(filteredLogs.map((l) => l.line).join("\n"));
+    setCopiedLogs(true);
+    setTimeout(() => setCopiedLogs(false), 1800);
+  };
+
   const result = job.job_type === "run_daily" && job.status === "completed" ? job.result : null;
   const warningsCount = Array.isArray(result?.save_warnings) ? result!.save_warnings.length : 0;
 
   return (
-    <div className="mx-auto max-w-[1440px] space-y-6 px-5 py-6">
+    <div className="mx-auto max-w-[1440px] space-y-5 px-4 py-5 lg:px-6">
       {!inoreaderReady && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-xs text-amber-200">
           <div className="flex items-center gap-2.5">
-            <AlertCircle className="h-5 w-5 shrink-0 text-amber-600" />
+            <AlertCircle className="h-4 w-4 shrink-0 text-amber-400" />
             <span>
               Inoreader API credentials are not configured yet. Configure your App ID, App Key, and Token/Login before
               running a live daily scan.
             </span>
           </div>
-          <button
-            onClick={onGoToSettings}
-            className="rounded-lg bg-amber-800 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-700"
-          >
+          <Button size="xs" variant="warn" onClick={onGoToSettings}>
             Configure API Keys
-          </button>
+          </Button>
         </div>
       )}
 
       {/* Main Scan Control Card */}
-      <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-        <div className="flex flex-wrap items-center justify-between gap-4">
+      <Card>
+        <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <h2 className="text-lg font-bold text-navy-900">Daily Threat Intelligence Surveillance</h2>
-            <p className="mt-1 text-sm text-slate-600">
-              Fetches Inoreader security feeds, matches your application inventory & watchlists, triages with AI/rules,
+            <h2 className="text-base font-semibold text-slate-100">Daily Threat Intelligence Surveillance</h2>
+            <p className="mt-1 text-xs text-slate-400">
+              Collects Inoreader security feeds, matches application inventory & watchlists, triages via Gemini/rules,
               deduplicates events, enriches CVEs, and stages daily review workbooks.
             </p>
           </div>
-          <div className="flex items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2">
             {running ? (
-              <button
-                onClick={onCancelJob}
-                className="inline-flex items-center gap-2 rounded-xl bg-rose-600 px-5 py-3 text-sm font-semibold text-white shadow-sm hover:bg-rose-700"
-              >
-                <Square className="h-4 w-4 fill-current" /> Cancel Run
-              </button>
+              <Button variant="danger" size="md" onClick={onCancelJob}>
+                <Square className="h-3.5 w-3.5 fill-current" /> Cancel Run
+              </Button>
             ) : (
               <>
-                <button
+                <Button
+                  variant="secondary"
+                  size="md"
                   onClick={handleRefresh}
-                  className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50"
                   title="Re-enrich existing daily & master workbooks without fetching Inoreader"
                 >
-                  <RefreshCw className="h-4 w-4" /> Refresh Reports
-                </button>
-                <button
-                  onClick={handleStart}
-                  className="inline-flex items-center gap-2 rounded-xl bg-navy-800 px-6 py-3 text-sm font-semibold text-white shadow-sm hover:bg-navy-700"
-                >
-                  <Play className="h-4 w-4 fill-current" /> Run Daily Scan
-                </button>
+                  <RefreshCw className="h-3.5 w-3.5" /> Refresh Reports
+                </Button>
+                <Button variant="primary" size="md" onClick={handleStart}>
+                  <Play className="h-3.5 w-3.5 fill-current" /> Run Daily Scan
+                </Button>
               </>
             )}
           </div>
         </div>
 
         {/* Scan Options */}
-        <div className="mt-5 flex flex-wrap items-center gap-5 border-t border-slate-100 pt-4 text-sm">
+        <div className="mt-5 flex flex-wrap items-center gap-4 border-t border-slate-800/90 pt-4 text-xs">
           <div className="flex items-center gap-2">
-            <label className="font-medium text-slate-700">Scan Window (hours):</label>
-            <div className="flex items-center gap-1">
+            <label className="font-medium text-slate-300">Scan Window (hrs):</label>
+            <div className="flex items-center gap-1 rounded-lg border border-slate-800 bg-[#0B111B] p-1">
               {[24, 48, 72].map((preset) => (
                 <button
                   key={preset}
-                  onClick={() => setHours(preset)}
+                  onClick={() => {
+                    setHours(preset);
+                    if (preset === 24) setEndAtNow(true);
+                  }}
                   disabled={running}
-                  className={`rounded-md px-2.5 py-1 text-xs font-semibold ${
+                  className={cn(
+                    "rounded-md px-2.5 py-1 font-mono text-[11px] font-semibold transition",
                     hours === preset
-                      ? "bg-navy-800 text-white"
-                      : "bg-slate-100 text-slate-700 hover:bg-slate-200"
-                  }`}
+                      ? "bg-cyan-600 text-white"
+                      : "text-slate-400 hover:bg-slate-800 hover:text-slate-200"
+                  )}
                 >
                   {preset}h
                 </button>
@@ -194,90 +212,100 @@ export const DailyScanView: React.FC<Props> = ({
                 value={hours}
                 disabled={running}
                 onChange={(e) => setHours(Math.max(1, Number(e.target.value) || 24))}
-                className="ml-1 w-20 rounded-md border border-slate-300 px-2 py-1 text-xs font-medium"
+                className="ml-1 w-16 rounded border border-slate-700 bg-[#111927] px-2 py-1 font-mono text-[11px] text-slate-100 focus:border-cyan-500 focus:outline-none"
               />
             </div>
           </div>
 
-          <label className="flex cursor-pointer items-center gap-2 text-slate-700">
+          <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-slate-800 bg-[#0B111B] px-3 py-1.5 text-slate-300 transition hover:border-slate-700">
             <input
               type="checkbox"
               checked={force}
               disabled={running}
               onChange={(e) => setForce(e.target.checked)}
-              className="h-4 w-4 rounded border-slate-300 text-navy-800"
+              className="h-3.5 w-3.5 rounded border-slate-600 bg-slate-900 accent-cyan-500"
             />
-            <span className="text-xs font-medium">Rebuild Today (--force)</span>
+            <span className="font-medium">Rebuild Today (--force)</span>
           </label>
 
-          <label className="flex cursor-pointer items-center gap-2 text-slate-700">
+          <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-slate-800 bg-[#0B111B] px-3 py-1.5 text-slate-300 transition hover:border-slate-700">
             <input
               type="checkbox"
               checked={dryRun}
               disabled={running}
               onChange={(e) => setDryRun(e.target.checked)}
-              className="h-4 w-4 rounded border-slate-300 text-navy-800"
+              className="h-3.5 w-3.5 rounded border-slate-600 bg-slate-900 accent-cyan-500"
             />
-            <span className="text-xs font-medium">Dry-Run Merges (no workbook writes)</span>
+            <span className="font-medium">Dry-Run Merges</span>
           </label>
 
-          <label className="flex cursor-pointer items-center gap-2 text-slate-700">
+          <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-slate-800 bg-[#0B111B] px-3 py-1.5 text-slate-300 transition hover:border-slate-700">
             <input
               type="checkbox"
               checked={endAtNow}
               disabled={running}
               onChange={(e) => setEndAtNow(e.target.checked)}
-              className="h-4 w-4 rounded border-slate-300 text-navy-800"
+              className="h-3.5 w-3.5 rounded border-slate-600 bg-slate-900 accent-cyan-500"
             />
-            <span className="text-xs font-medium">Include Today (--now)</span>
+            <span className="font-medium">
+              Past {hours}h up to Now{" "}
+              <span className="font-mono text-[11px] text-cyan-300">
+                ({endAtNow ? `now − ${hours}h → now` : `00:00 − ${hours}h → today 00:00`})
+              </span>
+            </span>
           </label>
         </div>
 
-        {err && <div className="mt-4 rounded-lg bg-rose-50 px-4 py-2.5 text-xs font-medium text-rose-700">{err}</div>}
-
-        {/* Stage Stepper */}
-        <div className="mt-6">
-          <div className="flex items-center justify-between text-xs font-semibold text-slate-600">
-            <span>{job.message || "Ready to scan"}</span>
-            <span>{job.percent}%</span>
+        {err && (
+          <div className="mt-4 rounded-lg border border-rose-500/40 bg-rose-500/10 px-4 py-2.5 text-xs font-medium text-rose-200">
+            {err}
           </div>
-          <div className="mt-1.5 h-2.5 w-full overflow-hidden rounded-full bg-slate-100">
+        )}
+
+        {/* Stage Stepper & Progress */}
+        <div className="mt-5">
+          <div className="flex items-center justify-between text-xs font-medium">
+            <span className="text-slate-300">{job.message || "Ready to scan"}</span>
+            <span className="font-mono font-semibold text-cyan-300">{job.percent}%</span>
+          </div>
+          <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-800">
             <div
-              className={`h-full transition-all duration-300 ${
+              className={cn(
+                "h-full transition-all duration-300",
                 job.status === "failed"
                   ? "bg-rose-500"
                   : job.status === "cancelled"
                   ? "bg-amber-500"
                   : job.status === "completed"
                   ? "bg-emerald-500"
-                  : "bg-navy-800"
-              }`}
+                  : "bg-cyan-500"
+              )}
               style={{ width: `${job.percent}%` }}
             />
           </div>
 
           <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
             {STAGES.map((st, idx) => {
-              const isDone =
-                job.status === "completed" || (activeStageIndex >= 0 && idx < activeStageIndex);
+              const isDone = job.status === "completed" || (activeStageIndex >= 0 && idx < activeStageIndex);
               const isCurrent = running && st.key === job.stage;
               return (
                 <div
                   key={st.key}
-                  className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-xs font-medium ${
+                  className={cn(
+                    "flex items-center gap-2 rounded-lg border px-3 py-2 text-xs font-medium transition",
                     isCurrent
-                      ? "border-navy-700 bg-navy-800/5 text-navy-900"
+                      ? "border-cyan-500/50 bg-cyan-500/10 text-cyan-200"
                       : isDone
-                      ? "border-emerald-200 bg-emerald-50 text-emerald-800"
-                      : "border-slate-200 bg-slate-50 text-slate-500"
-                  }`}
+                      ? "border-emerald-500/35 bg-emerald-500/10 text-emerald-200"
+                      : "border-slate-800 bg-[#0B111B]/70 text-slate-500"
+                  )}
                 >
                   {isCurrent ? (
-                    <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-navy-800" />
+                    <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-cyan-400" />
                   ) : isDone ? (
-                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
                   ) : (
-                    <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-slate-200 text-[10px] font-bold text-slate-600">
+                    <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-slate-800 font-mono text-[10px] font-bold text-slate-400">
                       {idx + 1}
                     </span>
                   )}
@@ -287,20 +315,17 @@ export const DailyScanView: React.FC<Props> = ({
             })}
           </div>
         </div>
-      </div>
+      </Card>
 
       {/* Summary KPI Cards */}
       {result && (
-        <div className="space-y-3">
+        <div className="animate-fade-in space-y-3">
           <div className="flex items-center justify-between">
-            <h3 className="text-sm font-bold text-slate-800">Latest Scan Summary</h3>
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-300">Latest Scan Telemetry</h3>
             {!result.dry_run && (
-              <button
-                onClick={onGoToReview}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700"
-              >
+              <Button variant="success" size="sm" onClick={onGoToReview}>
                 Review Staged Advisories <ArrowRight className="h-3.5 w-3.5" />
-              </button>
+              </Button>
             )}
           </div>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
@@ -312,9 +337,9 @@ export const DailyScanView: React.FC<Props> = ({
               { label: "Suppressed", val: result.suppressed ?? 0 },
               { label: "Warnings", val: warningsCount + (result.web_fetch_failures || 0) },
             ].map((kpi) => (
-              <div key={kpi.label} className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-                <div className="text-xs font-medium text-slate-500">{kpi.label}</div>
-                <div className="mt-1 text-2xl font-bold text-navy-900">{kpi.val}</div>
+              <div key={kpi.label} className="rounded-xl border border-slate-800/90 bg-[#111927] p-3.5 shadow-sm">
+                <div className="text-[11px] font-medium text-slate-400">{kpi.label}</div>
+                <div className="mt-1 font-mono text-2xl font-bold tabular-nums text-slate-100">{kpi.val}</div>
               </div>
             ))}
           </div>
@@ -322,104 +347,168 @@ export const DailyScanView: React.FC<Props> = ({
       )}
 
       {job.status === "failed" && job.error && (
-        <div className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-xs text-rose-800">
-          <div className="font-bold">Run Failed</div>
-          <div className="mt-1 font-mono">{job.error}</div>
+        <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 p-4 text-xs text-rose-200">
+          <div className="font-semibold text-rose-100">Pipeline Run Failed</div>
+          <div className="mt-1 font-mono text-[11px]">{job.error}</div>
         </div>
       )}
 
-      {/* Live Log Console */}
-      <div className="overflow-hidden rounded-2xl border border-slate-800 bg-slate-950 text-slate-100 shadow-sm">
-        <div className="flex items-center justify-between border-b border-slate-800 px-4 py-2.5 text-xs text-slate-400">
-          <div className="flex items-center gap-2 font-semibold text-slate-200">
-            <Terminal className="h-4 w-4 text-sky-400" />
-            Live Pipeline Console
-          </div>
-          <span>{job.logs.length} lines</span>
-        </div>
-        <div className="h-64 overflow-y-auto p-4 font-mono text-xs leading-relaxed">
-          {job.logs.length === 0 ? (
-            <div className="text-slate-500">Waiting for scan execution logs...</div>
-          ) : (
-            job.logs.map((entry, idx) => (
-              <div
-                key={idx}
-                className={
-                  entry.level === "ERROR"
-                    ? "text-rose-400"
-                    : entry.level === "WARNING"
-                    ? "text-amber-300"
-                    : "text-slate-200"
-                }
+      {/* Split Workspace: Live Pipeline Console + Manual Advisory Intake */}
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+        {/* Live Log Console */}
+        <div className="flex flex-col overflow-hidden rounded-xl border border-slate-800/90 bg-[#070B12] shadow-lg lg:col-span-7">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 bg-[#0D1422] px-4 py-2.5 text-xs">
+            <div className="flex items-center gap-2 font-semibold text-slate-200">
+              <Terminal className="h-4 w-4 text-cyan-400" />
+              Live Pipeline Console
+              <span className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-[10px] text-slate-400">
+                {filteredLogs.length} lines
+              </span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setLogFilter(logFilter === "ALL" ? "WARN_ERR" : "ALL")}
+                className={cn(
+                  "rounded border px-2 py-0.5 text-[10px] font-medium transition",
+                  logFilter === "WARN_ERR"
+                    ? "border-amber-500/40 bg-amber-500/15 text-amber-200"
+                    : "border-slate-700 bg-slate-800 text-slate-300 hover:bg-slate-700"
+                )}
               >
-                {entry.line}
+                {logFilter === "WARN_ERR" ? "Warnings/Errors Only" : "All Levels"}
+              </button>
+              <button
+                type="button"
+                onClick={() => setAutoScroll((v) => !v)}
+                className={cn(
+                  "rounded border px-2 py-0.5 text-[10px] font-medium transition",
+                  autoScroll
+                    ? "border-cyan-500/40 bg-cyan-500/15 text-cyan-200"
+                    : "border-slate-700 bg-slate-800 text-slate-400"
+                )}
+              >
+                Auto-scroll
+              </button>
+              <button
+                type="button"
+                onClick={handleCopyLogs}
+                disabled={filteredLogs.length === 0}
+                className="inline-flex items-center gap-1 rounded border border-slate-700 bg-slate-800 px-2 py-0.5 text-[10px] font-medium text-slate-300 hover:bg-slate-700 disabled:opacity-40"
+              >
+                {copiedLogs ? <Check className="h-3 w-3 text-emerald-400" /> : <Copy className="h-3 w-3" />}
+                {copiedLogs ? "Copied" : "Copy"}
+              </button>
+            </div>
+          </div>
+          <div className="h-80 flex-1 overflow-y-auto p-4 font-mono text-[11px] leading-relaxed">
+            {filteredLogs.length === 0 ? (
+              <div className="text-slate-500">
+                {job.logs.length === 0
+                  ? "Waiting for scan or export execution logs..."
+                  : "No warning or error entries recorded."}
               </div>
-            ))
-          )}
-          <div ref={logEndRef} />
+            ) : (
+              filteredLogs.map((entry, idx) => (
+                <div
+                  key={idx}
+                  className={cn(
+                    "py-0.5",
+                    entry.level === "ERROR"
+                      ? "text-rose-400"
+                      : entry.level === "WARNING"
+                      ? "text-amber-300"
+                      : "text-slate-300"
+                  )}
+                >
+                  {entry.line}
+                </div>
+              ))
+            )}
+            <div ref={logEndRef} />
+          </div>
         </div>
-      </div>
 
-      {/* Manual Advisory Intake */}
-      <form onSubmit={handleManualSubmit} className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h3 className="text-sm font-bold text-navy-900">Manual Advisory Intake</h3>
-            <p className="text-xs text-slate-500">
-              Submit a URL and/or pasted security bulletin text through normalization, AI/rule triage, dedup, and staging.
-            </p>
+        {/* Manual Advisory Intake */}
+        <form
+          onSubmit={handleManualSubmit}
+          className="flex flex-col justify-between space-y-3 rounded-xl border border-slate-800/90 bg-[#111927] p-5 shadow-lg lg:col-span-5"
+        >
+          <div className="space-y-3">
+            <div className="flex items-start gap-2.5">
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-cyan-500/30 bg-cyan-500/10 text-cyan-300">
+                <FilePlus2 className="h-4 w-4" />
+              </div>
+              <div>
+                <h3 className="text-sm font-semibold text-slate-100">Manual Advisory Intake</h3>
+                <p className="text-xs text-slate-400">
+                  Submit a URL or raw bulletin text through normalization, AI/rule triage, dedup, and staging.
+                </p>
+              </div>
+            </div>
+
+            {manualNotice && (
+              <div
+                className={cn(
+                  "rounded-lg border px-3 py-2 text-xs font-medium",
+                  manualNotice.type === "ok"
+                    ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-200"
+                    : "border-rose-500/40 bg-rose-500/10 text-rose-200"
+                )}
+              >
+                {manualNotice.text}
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+              <input
+                type="url"
+                placeholder="https://vendor.example.com/advisory..."
+                value={manualUrl}
+                onChange={(e) => setManualUrl(e.target.value)}
+                className="rounded-lg border border-slate-700 bg-[#0B111B] px-3 py-2 text-xs text-slate-100 placeholder-slate-500 focus:border-cyan-500 focus:outline-none sm:col-span-2"
+              />
+              <select
+                value={manualType}
+                onChange={(e) => setManualType(e.target.value)}
+                className="rounded-lg border border-slate-700 bg-[#0B111B] px-2.5 py-2 text-xs text-slate-200 focus:border-cyan-500 focus:outline-none"
+              >
+                <option value="">Type: Auto</option>
+                <option value="Actionable">Actionable</option>
+                <option value="Patching">Patching</option>
+                <option value="Information">Information</option>
+              </select>
+            </div>
+
+            <textarea
+              rows={5}
+              placeholder="Optional pasted advisory / bulletin body..."
+              value={manualText}
+              onChange={(e) => setManualText(e.target.value)}
+              className="w-full rounded-lg border border-slate-700 bg-[#0B111B] px-3 py-2 text-xs text-slate-100 placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
+            />
+
+            <input
+              type="text"
+              placeholder="Optional analyst context or escalation notes..."
+              value={manualNotes}
+              onChange={(e) => setManualNotes(e.target.value)}
+              className="w-full rounded-lg border border-slate-700 bg-[#0B111B] px-3 py-2 text-xs text-slate-100 placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
+            />
           </div>
-          <button
-            type="submit"
-            disabled={manualBusy || running || (!manualUrl.trim() && !manualText.trim())}
-            className="rounded-lg bg-navy-800 px-4 py-2 text-xs font-semibold text-white hover:bg-navy-700 disabled:opacity-50"
-          >
-            {manualBusy ? "Ingesting..." : "Ingest Manual Advisory"}
-          </button>
-        </div>
-        {manualNotice && (
-          <div
-            className={`rounded-lg px-3 py-2 text-xs font-medium ${
-              manualNotice.type === "ok" ? "bg-emerald-50 text-emerald-800" : "bg-rose-50 text-rose-800"
-            }`}
-          >
-            {manualNotice.text}
+
+          <div className="flex justify-end border-t border-slate-800/80 pt-3">
+            <Button
+              type="submit"
+              variant="primary"
+              disabled={manualBusy || running || (!manualUrl.trim() && !manualText.trim())}
+            >
+              {manualBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FilePlus2 className="h-3.5 w-3.5" />}
+              {manualBusy ? "Ingesting..." : "Ingest Manual Advisory"}
+            </Button>
           </div>
-        )}
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-          <input
-            type="url"
-            placeholder="https://vendor.example.com/advisory..."
-            value={manualUrl}
-            onChange={(e) => setManualUrl(e.target.value)}
-            className="md:col-span-2 rounded-lg border border-slate-300 px-3 py-1.5 text-xs"
-          />
-          <select
-            value={manualType}
-            onChange={(e) => setManualType(e.target.value)}
-            className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs"
-          >
-            <option value="">Type Override (Auto)</option>
-            <option value="Actionable">Actionable</option>
-            <option value="Patching">Patching</option>
-            <option value="Information">Information</option>
-          </select>
-        </div>
-        <textarea
-          rows={3}
-          placeholder="Optional pasted article / bulletin text..."
-          value={manualText}
-          onChange={(e) => setManualText(e.target.value)}
-          className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-xs"
-        />
-        <input
-          type="text"
-          placeholder="Optional analyst notes..."
-          value={manualNotes}
-          onChange={(e) => setManualNotes(e.target.value)}
-          className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-xs"
-        />
-      </form>
+        </form>
+      </div>
     </div>
   );
 };

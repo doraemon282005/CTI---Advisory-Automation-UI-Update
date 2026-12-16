@@ -305,6 +305,152 @@ class SynchronizedDeploymentTests(unittest.TestCase):
             "postgresql://cti_user:pass%40word@postgres:5432/cti_advisory",
         )
 
+    def test_parallel_updates_to_distinct_and_same_advisories_have_zero_overlaps(self):
+        import asyncio
+        from concurrent.futures import ThreadPoolExecutor
+        from src.cache_db import AdvisoryCacheDB
+
+        _app_a, app_b, client_a, client_b = self._create_pair_clients()
+
+        def login_and_select(client, username):
+            res = client.post(
+                "/api/auth/login",
+                headers={"X-App-Token": "tok-sync"},
+                json={"username": username, "password": "SyncPassword123!"},
+            )
+            tok = res.json()["token"]
+            hdr = {"X-App-Token": "tok-sync", "Authorization": f"Bearer {tok}"}
+            client.post("/api/auth/change-password", headers=hdr, json={"current_password": "SyncPassword123!", "new_password": "SyncPassword456!"})
+            client.post("/api/orgs/select", headers=hdr, json={"org_id": "vil"})
+            return hdr
+
+        h_a = login_and_select(client_a, "admin")
+        h_b = login_and_select(client_b, "analyst1")
+
+        vil_ws = self.app_data / "orgs" / "vil"
+        bootstrap_org_workspace("vil", vil_ws, defaults_dir=BASE_DIR)
+        cfg = Config(workspace_dir=vil_ws, org_id="vil")
+        cfg.data["gemini"]["api_key"] = ""
+        cfg.data["inoreader"]["token"] = "fake"
+        sync_db = SyncDatabase(self.db_url)
+        now = datetime.now()
+        pipe = AdvisoryPipeline(
+            cfg,
+            inoreader=FakeInoreader([
+                article(
+                    "art-conc-1",
+                    "Vodafone routers hit by Cisco IOS XR flaw CVE-2026-20001",
+                    "Critical remote code execution CVE-2026-20001 in Cisco IOS XR.",
+                    ts=int(now.timestamp()) - 1800,
+                    link="https://vendor.example/conc-1",
+                ),
+                article(
+                    "art-conc-2",
+                    "Etisalat firewall hit by F5 BIG-IP flaw CVE-2026-30001",
+                    "High severity flaw CVE-2026-30001 affecting F5 BIG-IP.",
+                    ts=int(now.timestamp()) - 1200,
+                    link="https://vendor.example/conc-2",
+                ),
+            ]),
+            now=now,
+            offline=True,
+            close_excel=False,
+            sync_db=sync_db,
+        )
+        pipe.run_daily(hours=24, end_at_now=True)
+        today = now.strftime("%Y-%m-%d")
+        rows = client_a.get(f"/api/advisories/{today}", headers=h_a).json()["records"]
+        self.assertGreaterEqual(len(rows), 2)
+        r1, r2 = rows[0], rows[1]
+
+        # Concurrent updates on TWO DIFFERENT advisories in the SAME shared workbook
+        def patch_one(client, hdr, rec, severity_val):
+            return client.patch(
+                f"/api/advisories/{today}",
+                headers=hdr,
+                json={"updates": [{"advisory_id": rec["advisory_id"], "article_id": rec["article_id"], "version": rec["version"], "severity": severity_val}]},
+            )
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            f1 = pool.submit(patch_one, client_a, h_a, r1, "CRITICAL")
+            f2 = pool.submit(patch_one, client_b, h_b, r2, "MEDIUM")
+            res1, res2 = f1.result(), f2.result()
+
+        self.assertEqual(res1.status_code, 200, res1.text)
+        self.assertEqual(res2.status_code, 200, res2.text)
+
+        # Reload from BOTH DB + Excel workbook and verify BOTH updates survived with zero clobbering
+        after = client_b.get(f"/api/advisories/{today}", headers=h_b).json()["records"]
+        by_id = {x["advisory_id"]: x for x in after}
+        self.assertEqual(by_id[r1["advisory_id"]]["severity"], "CRITICAL")
+        self.assertEqual(by_id[r1["advisory_id"]]["updated_by"], "admin")
+        self.assertEqual(by_id[r2["advisory_id"]]["severity"], "MEDIUM")
+        self.assertEqual(by_id[r2["advisory_id"]]["updated_by"], "analyst1")
+
+        # Concurrent updates to the SAME advisory -> strictly one 200 and one 409 conflict
+        same_target = by_id[r1["advisory_id"]]
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            s1 = pool.submit(patch_one, client_a, h_a, same_target, "HIGH")
+            s2 = pool.submit(patch_one, client_b, h_b, same_target, "LOW")
+            statuses = sorted([s1.result().status_code, s2.result().status_code])
+        self.assertEqual(statuses, [200, 409])
+
+        # Batched cache mark_seen_many works in a single transaction
+        cdb = AdvisoryCacheDB(str(self.root / "batch_seen.db"))
+        try:
+            inserted = cdb.mark_seen_many([
+                ("b1", "T1", "S1", "App1", "HIGH"),
+                ("b2", "T2", "S2", "", "NOT_MATCHED"),
+            ])
+            self.assertEqual(inserted, 2)
+            self.assertTrue(cdb.is_seen("b1"))
+            self.assertTrue(cdb.is_seen("b2"))
+        finally:
+            cdb.close()
+
+        # Cross-replica SSE on app_b observes sync_db distributed_jobs update
+        async def _check_sse():
+            runner_b = app_b.state.desktop.get_runner("vil")
+            sync_db.upsert_job_state({
+                "job_id": "remote-sse-1",
+                "org_id": "vil",
+                "job_type": "run_daily",
+                "status": "running",
+                "stage": "fetch",
+                "current": 10,
+                "total": 100,
+                "percent": 10,
+                "message": "Fetching on replica 1",
+                "logs": [{"level": "INFO", "line": "started", "ts": "12:00:00"}],
+            })
+            gen = runner_b.sse_stream()
+            first = await asyncio.wait_for(gen.__anext__(), timeout=3.0)
+            sync_db.upsert_job_state({
+                "job_id": "remote-sse-1",
+                "org_id": "vil",
+                "job_type": "run_daily",
+                "status": "completed",
+                "stage": "complete",
+                "current": 100,
+                "total": 100,
+                "percent": 100,
+                "message": "Completed on replica 1",
+                "logs": [
+                    {"level": "INFO", "line": "started", "ts": "12:00:00"},
+                    {"level": "INFO", "line": "done", "ts": "12:00:05"},
+                ],
+            })
+            ev_log = await asyncio.wait_for(gen.__anext__(), timeout=3.0)
+            ev_done = await asyncio.wait_for(gen.__anext__(), timeout=3.0)
+            await gen.aclose()
+            return first, ev_log, ev_done
+
+        evt_first, evt_log, evt_done = asyncio.run(_check_sse())
+        self.assertIn("remote-sse-1", evt_first)
+        self.assertIn("done", evt_log)
+        self.assertIn("completed", evt_done)
+        pipe.cache_db.close()
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -23,6 +23,7 @@ import tempfile
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from contextlib import contextmanager
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
@@ -62,6 +63,7 @@ from .manual_intake import (
     read_pending_manual_links,
 )
 from .net import configure_tls
+from .org_manager import acquire_org_write_lock
 from .pdf_exporter import PDFExporter
 from .relevance_model import RelevanceModel, normalize_decision
 from .team_router import TeamRouter
@@ -95,12 +97,21 @@ def calculate_scan_window(hours: int = 24, now: Optional[datetime] = None, end_a
     return window_start, window_end
 
 
-def filter_articles_to_window(articles: Sequence[Dict], window_start: datetime, window_end: datetime) -> List[Dict]:
+def filter_articles_to_window(
+    articles: Sequence[Dict],
+    window_start: datetime,
+    window_end: datetime,
+    inclusive_end: bool = False,
+) -> List[Dict]:
     start, end = window_start.timestamp(), window_end.timestamp()
     out = []
     for a in articles:
         ts = a.get("scan_timestamp") or a.get("published_timestamp") or 0
-        if start <= float(ts) < end:
+        val = float(ts)
+        if inclusive_end:
+            if start <= val <= end:
+                out.append(a)
+        elif start <= val < end:
             out.append(a)
     return out
 
@@ -312,6 +323,15 @@ class AdvisoryPipeline:
 
     def _is_non_vil_org(self) -> bool:
         return bool(getattr(self.config, "org_id", None) and self.config.org_id != "vil")
+
+    @contextmanager
+    def _org_write_lock(self):
+        with acquire_org_write_lock(self.config.workspace_dir):
+            if self.sync_db is not None and hasattr(self.sync_db, "org_advisory_lock"):
+                with self.sync_db.org_advisory_lock(self._org_id()):
+                    yield
+            else:
+                yield
 
     def _org_id(self) -> str:
         return str(getattr(self.config, "org_id", None) or "vil")
@@ -861,7 +881,7 @@ class AdvisoryPipeline:
         dry_run_merges: bool = False,
         progress_callback: Optional[Callable[[str, int, int, str], None]] = None,
         cancel_event: Optional[threading.Event] = None,
-        end_at_now: bool = False,
+        end_at_now: bool = True,
         profile: bool = False,
     ) -> Dict:
         _check_cancelled(cancel_event)
@@ -878,7 +898,7 @@ class AdvisoryPipeline:
         articles = self._get_inoreader().fetch_articles(since_timestamp=int(window_start.timestamp()))
         _check_cancelled(cancel_event)
         prof.begin("window_and_seen_filter")
-        in_window = filter_articles_to_window(articles, window_start, window_end)
+        in_window = filter_articles_to_window(articles, window_start, window_end, inclusive_end=bool(end_at_now))
         same_day_reset = not dry_run_merges and (force or self._daily_outputs_exist(self.today))
         if same_day_reset:
             self.cache_db.delete_seen(a.get("article_id") for a in in_window)
@@ -906,7 +926,8 @@ class AdvisoryPipeline:
                                "Matched %d/%d articles" % (idx, len(fresh)))
 
         to_enrich = stage1 + terse
-        if not self.offline and not getattr(self.intel_fetcher, "_custom_session", False):
+        if to_enrich and not self.offline and not getattr(self.intel_fetcher, "_custom_session", False):
+            prof.begin("kev_epss_prewarm")
             try:
                 self.intel_fetcher.load_cisa_kev()
                 if hasattr(self.intel_fetcher, "load_bulk_epss"):
@@ -985,45 +1006,48 @@ class AdvisoryPipeline:
             return out
 
         _check_cancelled(cancel_event)
-        prof.begin("mark_previously_reported")
-        # Mark merged-forward older rows as Previously Reported in their workbooks
-        by_path: Dict[str, List[str]] = {}
-        for old in result["previously_reported"]:
-            if old.get("_source_path"):
-                by_path.setdefault(old["_source_path"], []).extend(record_members(old))
-        for path, ids in by_path.items():
-            self._maybe_close(Path(path))
-            self.exporter.mark_previously_reported(path, ids)
-
         prof.begin("cve_enrichment_and_metadata")
         _emit_progress(progress_callback, "cve_enrich", 0, 100,
                        "Enriching CVEs (NVD / Tenable) and scoring relevance...")
         model = self._train_model()
         self._finalize_metadata(records, model)
         _check_cancelled(cancel_event)
-        prof.begin("excel_daily_export")
-        _emit_progress(progress_callback, "export", 0, 100, "Exporting daily Excel workbooks...")
-        paths = self._write_daily(records, self.today, preserve_existing=not same_day_reset)
-        if self.sync_db is not None:
-            self.sync_db.upsert_daily_advisories(
-                self._org_id(),
-                self.today.strftime("%Y-%m-%d"),
-                records,
-                replace_date=same_day_reset,
-            )
-        try:
-            manual_wb = ensure_manual_links_workbook(self.daily_dir, self.today.strftime("%Y-%m-%d"))
-            paths["manual_links"] = manual_wb
-        except Exception as exc:
-            logger.warning("Could not create Manual_Advisory_Links workbook: %s", exc)
-        prof.begin("cache_mark_seen")
-        matched_ids = set()
-        for r in candidates:
-            matched_ids.add(r["article_id"])
-            self.cache_db.mark_seen(r["article_id"], r.get("title"), r.get("source_name"), r.get("matched_app"), r.get("severity"))
-        for a in fresh:  # unmatched items are also recorded so they are not re-evaluated (use --force to redo)
-            if str(a.get("article_id")) not in matched_ids:
-                self.cache_db.mark_seen(a.get("article_id"), a.get("title"), a.get("source_name"), "", "NOT_MATCHED")
+        with self._org_write_lock():
+            prof.begin("mark_previously_reported")
+            # Mark merged-forward older rows as Previously Reported in their workbooks
+            by_path: Dict[str, List[str]] = {}
+            for old in result["previously_reported"]:
+                if old.get("_source_path"):
+                    by_path.setdefault(old["_source_path"], []).extend(record_members(old))
+            for path, ids in by_path.items():
+                self._maybe_close(Path(path))
+                self.exporter.mark_previously_reported(path, ids)
+
+            prof.begin("excel_daily_export")
+            _emit_progress(progress_callback, "export", 0, 100, "Exporting daily Excel workbooks...")
+            paths = self._write_daily(records, self.today, preserve_existing=not same_day_reset)
+            if self.sync_db is not None:
+                self.sync_db.upsert_daily_advisories(
+                    self._org_id(),
+                    self.today.strftime("%Y-%m-%d"),
+                    records,
+                    replace_date=same_day_reset,
+                )
+            try:
+                manual_wb = ensure_manual_links_workbook(self.daily_dir, self.today.strftime("%Y-%m-%d"))
+                paths["manual_links"] = manual_wb
+            except Exception as exc:
+                logger.warning("Could not create Manual_Advisory_Links workbook: %s", exc)
+            prof.begin("cache_mark_seen")
+            seen_batch = [
+                (r["article_id"], r.get("title"), r.get("source_name"), r.get("matched_app"), r.get("severity"))
+                for r in candidates
+            ]
+            matched_ids = {r["article_id"] for r in candidates}
+            for a in fresh:  # unmatched items are also recorded so they are not re-evaluated (use --force to redo)
+                if str(a.get("article_id")) not in matched_ids:
+                    seen_batch.append((a.get("article_id"), a.get("title"), a.get("source_name"), "", "NOT_MATCHED"))
+            self.cache_db.mark_seen_many(seen_batch)
         profile_info = prof.finalize({
             "fetched": len(articles), "in_window": len(in_window), "unseen": len(fresh),
             "stage1_candidates": len(stage1), "terse_candidates": len(terse), "to_enrich": len(to_enrich),
@@ -1090,41 +1114,49 @@ class AdvisoryPipeline:
             rec["triage_note"] = (rec.get("triage_note", "") + " Manual note: " + notes).strip()
         self._apply_kev([rec])
 
-        existing_day = []
-        for cat in CATEGORIES:
-            p = self.category_path(cat, day)
-            if p.exists():
-                self._maybe_close(p)
-                for row in self.exporter.read_all(p):
-                    row["route"] = cat
+        with self._org_write_lock():
+            existing_day = []
+            for cat in CATEGORIES:
+                p = self.category_path(cat, day)
+                if p.exists():
+                    self._maybe_close(p)
+                    for row in self.exporter.read_all(p):
+                        row["route"] = cat
+                        existing_day.append(row)
+            info_p = self.informational_path(day)
+            if info_p.exists():
+                self._maybe_close(info_p)
+                for row in self.exporter.read_all(info_p):
+                    row["route"] = row.get("route") or self._infer_route(row)
                     existing_day.append(row)
-        info_p = self.informational_path(day)
-        if info_p.exists():
-            self._maybe_close(info_p)
-            for row in self.exporter.read_all(info_p):
-                row["route"] = row.get("route") or self._infer_route(row)
-                existing_day.append(row)
 
-        deduplicator = AdvisoryDeduplicator.from_config(self.config, self.cache_db, self.evaluator)
-        res = deduplicator.deduplicate(existing_day + [rec], archived_records=self._archived_records())
-        records = res["records"]
-        model = self._train_model()
-        self._finalize_metadata(records, model)
-        # Incremental write: only rewrite affected category / informational workbooks (or create if missing)
-        rec_id = rec.get("advisory_id")
-        affected_routes = {r.get("route") or "miscellaneous" for r in records if rec_id in record_members(r) or r.get("advisory_id") == rec_id}
-        affected_routes.add(rec.get("route") or "miscellaneous")
-        info_rows = [r for r in records if is_informational(r)]
-        if is_informational(rec) or not self.informational_path(day).exists():
-            p_info = self.informational_path(day)
-            self._maybe_close(p_info)
-            self.exporter.export_daily(info_rows, p_info, informational_only=True, preserve_existing=False)
-        for cat in CATEGORIES:
-            p_cat = self.category_path(cat, day)
-            if cat in affected_routes or not p_cat.exists():
-                self._maybe_close(p_cat)
-                rows_cat = [r for r in records if (r.get("route") or "miscellaneous") == cat and not is_informational(r)]
-                self.exporter.export_daily(rows_cat, p_cat, informational_only=False, preserve_existing=False)
+            deduplicator = AdvisoryDeduplicator.from_config(self.config, self.cache_db, self.evaluator)
+            res = deduplicator.deduplicate(existing_day + [rec], archived_records=self._archived_records())
+            records = res["records"]
+            model = self._train_model()
+            self._finalize_metadata(records, model)
+            # Incremental write: only rewrite affected category / informational workbooks (or create if missing)
+            rec_id = rec.get("advisory_id")
+            affected_routes = {r.get("route") or "miscellaneous" for r in records if rec_id in record_members(r) or r.get("advisory_id") == rec_id}
+            affected_routes.add(rec.get("route") or "miscellaneous")
+            info_rows = [r for r in records if is_informational(r)]
+            if is_informational(rec) or not self.informational_path(day).exists():
+                p_info = self.informational_path(day)
+                self._maybe_close(p_info)
+                self.exporter.export_daily(info_rows, p_info, informational_only=True, preserve_existing=False)
+            for cat in CATEGORIES:
+                p_cat = self.category_path(cat, day)
+                if cat in affected_routes or not p_cat.exists():
+                    self._maybe_close(p_cat)
+                    rows_cat = [r for r in records if (r.get("route") or "miscellaneous") == cat and not is_informational(r)]
+                    self.exporter.export_daily(rows_cat, p_cat, informational_only=False, preserve_existing=False)
+            if self.sync_db is not None:
+                self.sync_db.upsert_daily_advisories(
+                    self._org_id(),
+                    day.strftime("%Y-%m-%d"),
+                    records,
+                    replace_date=False,
+                )
         return rec
 
     def _process_manual_links_for_day(self, day: datetime) -> Dict[str, int]:
@@ -1464,6 +1496,8 @@ class AdvisoryPipeline:
             "approved_at": record.get("approved_at") or "",
             "published_by": record.get("published_by") or "",
             "published_at": record.get("published_at") or "",
+            "updated_by": record.get("updated_by") or "",
+            "updated_at": record.get("updated_at") or "",
             "version": int(record.get("version") or 1),
             "approval_valid": is_approval_valid(record),
             "source_set_hash": compute_source_set_hash(record),
@@ -1483,8 +1517,8 @@ class AdvisoryPipeline:
         by_article_or_advisory: Dict[str, Dict] = {}
         files_info: List[Dict] = []
 
-        versions_map = (
-            self.sync_db.list_advisory_versions(self._org_id(), date_str)
+        db_records = (
+            self.sync_db.list_daily_advisories(self._org_id(), date_str)
             if self.sync_db is not None
             else {}
         )
@@ -1504,8 +1538,9 @@ class AdvisoryPipeline:
                     raw["route"] = category
                 elif not raw.get("route"):
                     raw["route"] = self._infer_route(raw)
-                if raw.get("advisory_id") in versions_map:
-                    raw["version"] = versions_map[raw["advisory_id"]]
+                adv_id = raw.get("advisory_id")
+                if adv_id in db_records:
+                    self._overlay_db_record(raw, db_records[adv_id])
                 item = self._serialize_review_record(raw, category, path, date_str)
                 items.append(item)
                 if item["advisory_id"]:
@@ -1581,6 +1616,45 @@ class AdvisoryPipeline:
             },
         }
 
+    @staticmethod
+    def _overlay_db_record(target: Dict, db_row: Dict) -> None:
+        """Overlay authoritative synchronized DB fields onto an Excel-loaded record."""
+        for key in (
+            "version",
+            "updated_by",
+            "updated_at",
+            "review_decision",
+            "duplicate_check",
+            "advisory_type",
+            "severity",
+            "advisory_heading",
+            "title",
+            "recommendation",
+            "impact_summary",
+            "report_summary",
+            "affected_products",
+            "affected_versions",
+            "cve_details",
+            "cvss_score",
+            "link",
+            "published_date",
+            "recipient_teams",
+            "email_content",
+            "team_routing_edited",
+            "team_routing_content_hash",
+            "approved_source_hash",
+            "approved_by",
+            "approved_at",
+            "published_by",
+            "published_at",
+        ):
+            if key in db_row and db_row[key] not in (None, ""):
+                target[key] = db_row[key]
+        if "recipient_teams" in db_row and isinstance(db_row["recipient_teams"], list):
+            target["recipient_teams"] = list(db_row["recipient_teams"])
+        if "email_content" in db_row and isinstance(db_row["email_content"], dict):
+            target["email_content"] = dict(db_row["email_content"])
+
     def update_daily_records(self, date_str: str, updates: Sequence[Dict], actor: str = "analyst") -> Dict:
         """Persist in-app analyst review edits back into the synchronized DB and daily Excel workbooks."""
         day = self._parse_date_str(date_str)
@@ -1599,65 +1673,77 @@ class AdvisoryPipeline:
         saved_paths: List[str] = []
         self.exporter.save_warnings.clear()
 
-        for category, path, informational in workbooks:
-            if not path.exists():
-                continue
-            self._maybe_close(path)
-            records = self.exporter.read_all(path)
-            modified = False
-            for r in records:
-                patch = update_map.get(str(r.get("advisory_id") or "")) or update_map.get(str(r.get("article_id") or ""))
-                if not patch:
+        with self._org_write_lock():
+            db_records = (
+                self.sync_db.list_daily_advisories(self._org_id(), date_str)
+                if self.sync_db is not None
+                else {}
+            )
+            for category, path, informational in workbooks:
+                if not path.exists():
                     continue
-                expected_ver = patch.get("version")
-                patch = validate_advisory_patch(patch)
-                if "review_decision" in patch and patch["review_decision"] is not None:
-                    r["review_decision"] = normalize_decision(patch["review_decision"])
-                if "duplicate_check" in patch and patch["duplicate_check"] is not None:
-                    choice = str(patch["duplicate_check"]).strip()
-                    if choice in ("", "Same Event", "Keep Separate"):
-                        r["duplicate_check"] = choice
-                if "advisory_type" in patch and patch["advisory_type"]:
-                    r["advisory_type"] = normalize_advisory_type(patch["advisory_type"], r.get("advisory_type") or "Patching")
-                if "severity" in patch and patch["severity"]:
-                    r["severity"] = str(patch["severity"]).strip().upper()
-                if "advisory_heading" in patch and patch["advisory_heading"] is not None:
-                    heading = str(patch["advisory_heading"]).strip()
-                    if heading:
-                        r["advisory_heading"] = heading
-                        r["title"] = heading
-                if "recommendation" in patch and patch["recommendation"] is not None:
-                    r["recommendation"] = str(patch["recommendation"])
-                if "impact_summary" in patch and patch["impact_summary"] is not None:
-                    r["impact_summary"] = str(patch["impact_summary"])
-                for extra_field in ("report_summary", "affected_products", "affected_versions", "cve_details", "cvss_score", "link", "published_date"):
-                    if extra_field in patch and patch[extra_field] is not None:
-                        r[extra_field] = patch[extra_field]
-                if "recipient_teams" in patch and patch["recipient_teams"] is not None:
-                    r["recipient_teams"] = list(patch["recipient_teams"])
-                    r["team_routing_edited"] = True
-                    r["team_routing_content_hash"] = r.get("content_hash") or compute_content_hash(r)
-                if "email_content" in patch and patch["email_content"] is not None:
-                    r["email_content"] = dict(patch["email_content"])
-                    r["team_routing_edited"] = True
-                    r["team_routing_content_hash"] = r.get("content_hash") or compute_content_hash(r)
-                if self.sync_db is not None and r.get("advisory_id"):
-                    r["version"] = self.sync_db.update_advisory_optimistic(
-                        self._org_id(),
-                        date_str,
-                        r["advisory_id"],
-                        r,
-                        expected_version=int(expected_ver) if expected_ver is not None else None,
-                        actor=actor,
+                self._maybe_close(path)
+                records = self.exporter.read_all(path)
+                for r in records:
+                    adv_id = r.get("advisory_id")
+                    if adv_id in db_records:
+                        self._overlay_db_record(r, db_records[adv_id])
+                modified = False
+                for r in records:
+                    patch = update_map.get(str(r.get("advisory_id") or "")) or update_map.get(str(r.get("article_id") or ""))
+                    if not patch:
+                        continue
+                    expected_ver = patch.get("version")
+                    patch = validate_advisory_patch(patch)
+                    if "review_decision" in patch and patch["review_decision"] is not None:
+                        r["review_decision"] = normalize_decision(patch["review_decision"])
+                    if "duplicate_check" in patch and patch["duplicate_check"] is not None:
+                        choice = str(patch["duplicate_check"]).strip()
+                        if choice in ("", "Same Event", "Keep Separate"):
+                            r["duplicate_check"] = choice
+                    if "advisory_type" in patch and patch["advisory_type"]:
+                        r["advisory_type"] = normalize_advisory_type(patch["advisory_type"], r.get("advisory_type") or "Patching")
+                    if "severity" in patch and patch["severity"]:
+                        r["severity"] = str(patch["severity"]).strip().upper()
+                    if "advisory_heading" in patch and patch["advisory_heading"] is not None:
+                        heading = str(patch["advisory_heading"]).strip()
+                        if heading:
+                            r["advisory_heading"] = heading
+                            r["title"] = heading
+                    if "recommendation" in patch and patch["recommendation"] is not None:
+                        r["recommendation"] = str(patch["recommendation"])
+                    if "impact_summary" in patch and patch["impact_summary"] is not None:
+                        r["impact_summary"] = str(patch["impact_summary"])
+                    for extra_field in ("report_summary", "affected_products", "affected_versions", "cve_details", "cvss_score", "link", "published_date"):
+                        if extra_field in patch and patch[extra_field] is not None:
+                            r[extra_field] = patch[extra_field]
+                    if "recipient_teams" in patch and patch["recipient_teams"] is not None:
+                        r["recipient_teams"] = list(patch["recipient_teams"])
+                        r["team_routing_edited"] = True
+                        r["team_routing_content_hash"] = r.get("content_hash") or compute_content_hash(r)
+                    if "email_content" in patch and patch["email_content"] is not None:
+                        r["email_content"] = dict(patch["email_content"])
+                        r["team_routing_edited"] = True
+                        r["team_routing_content_hash"] = r.get("content_hash") or compute_content_hash(r)
+                    if self.sync_db is not None and r.get("advisory_id"):
+                        r["version"] = self.sync_db.update_advisory_optimistic(
+                            self._org_id(),
+                            date_str,
+                            r["advisory_id"],
+                            r,
+                            expected_version=int(expected_ver) if expected_ver is not None else None,
+                            actor=actor,
+                        )
+                    r["updated_by"] = actor
+                    r["updated_at"] = datetime.now().isoformat(timespec="seconds")
+                    modified = True
+                    updated_count += 1
+                if modified:
+                    saved = self.exporter.export_daily(
+                        records, path, informational_only=informational, preserve_existing=False, enrich=False,
+                        preserve_report_tabs=True,
                     )
-                modified = True
-                updated_count += 1
-            if modified:
-                saved = self.exporter.export_daily(
-                    records, path, informational_only=informational, preserve_existing=False, enrich=False,
-                    preserve_report_tabs=True,
-                )
-                saved_paths.append(str(saved))
+                    saved_paths.append(str(saved))
 
         return {
             "updated": updated_count,
@@ -1678,28 +1764,40 @@ class AdvisoryPipeline:
             ("informational", self.informational_path(day), True)
         ]
         target_id = str(advisory_id or "").strip()
-        for category, path, informational in workbooks:
-            if not path.exists():
-                continue
-            self._maybe_close(path)
-            records = self.exporter.read_all(path)
-            for r in records:
-                if target_id in (str(r.get("advisory_id") or ""), str(r.get("article_id") or "")):
-                    approve_advisory_record(r, username=username)
-                    if self.sync_db is not None and r.get("advisory_id"):
-                        r["version"] = self.sync_db.update_advisory_optimistic(
-                            self._org_id(),
-                            date_str,
-                            r["advisory_id"],
-                            r,
-                            expected_version=int(expected_version) if expected_version is not None else None,
-                            actor=username,
+        with self._org_write_lock():
+            db_records = (
+                self.sync_db.list_daily_advisories(self._org_id(), date_str)
+                if self.sync_db is not None
+                else {}
+            )
+            for category, path, informational in workbooks:
+                if not path.exists():
+                    continue
+                self._maybe_close(path)
+                records = self.exporter.read_all(path)
+                for r in records:
+                    adv_id = r.get("advisory_id")
+                    if adv_id in db_records:
+                        self._overlay_db_record(r, db_records[adv_id])
+                for r in records:
+                    if target_id in (str(r.get("advisory_id") or ""), str(r.get("article_id") or "")):
+                        approve_advisory_record(r, username=username)
+                        if self.sync_db is not None and r.get("advisory_id"):
+                            r["version"] = self.sync_db.update_advisory_optimistic(
+                                self._org_id(),
+                                date_str,
+                                r["advisory_id"],
+                                r,
+                                expected_version=int(expected_version) if expected_version is not None else None,
+                                actor=username,
+                            )
+                        r["updated_by"] = username
+                        r["updated_at"] = datetime.now().isoformat(timespec="seconds")
+                        self.exporter.export_daily(
+                            records, path, informational_only=informational, preserve_existing=False, enrich=False,
+                            preserve_report_tabs=True,
                         )
-                    self.exporter.export_daily(
-                        records, path, informational_only=informational, preserve_existing=False, enrich=False,
-                        preserve_report_tabs=True,
-                    )
-                    return self._serialize_review_record(r, category, path, date_str)
+                        return self._serialize_review_record(r, category, path, date_str)
         raise KeyError("Advisory not found for %s: %s" % (date_str, advisory_id))
 
     def list_reports_for_date(self, date_str: str) -> Dict:
@@ -1779,8 +1877,9 @@ def _setup_logging(log_dir: Path) -> None:
 def build_arg_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Infrastructure Security Advisory & Vulnerability Automated Surveillance")
     parser.add_argument("--org", default="vil", help="Organization ID (default: vil)")
-    parser.add_argument("--hours", type=int, default=None, help="Scan window in hours ending at today 00:00 local (default 24)")
-    parser.add_argument("--now", action="store_true", help="Scan the last 24 hours ending at the current time instead of midnight")
+    parser.add_argument("--hours", type=int, default=None, help="Rolling scan window in hours back from now (default 24)")
+    parser.add_argument("--now", action="store_true", help="Scan the last 24 hours ending at the current time (default behavior)")
+    parser.add_argument("--midnight", action="store_true", help="End window at today 00:00 local midnight instead of the current moment")
     parser.add_argument("--force", action="store_true", help="Reprocess cached articles and rebuild today's daily outputs")
     parser.add_argument("--profile", action="store_true", help="Write per-stage timings to logs/profile.json")
     group = parser.add_mutually_exclusive_group()
@@ -1825,7 +1924,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 hours=args.hours,
                 force=args.force,
                 dry_run_merges=args.dry_run_merges,
-                end_at_now=args.now,
+                end_at_now=(False if args.midnight else True),
                 profile=args.profile,
             )
         print(json.dumps(result, indent=2, default=str))

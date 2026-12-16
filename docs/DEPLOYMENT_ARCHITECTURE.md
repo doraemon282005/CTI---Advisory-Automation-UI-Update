@@ -55,3 +55,9 @@
   docker compose up --build -d
   ```
   Verify readiness with `GET http://localhost:8080/api/ready`.
+
+5. **Cross-Thread & Cross-Process Org Write Lock (`acquire_org_write_lock` + PG `pg_advisory_lock`)**:
+   - Every workbook, template, settings, and advisory mutation serializes under `acquire_org_write_lock` (`msvcrt.locking` on Windows / `fcntl.flock` on Linux + PG advisory lock) and overlays authoritative `SyncDatabase` rows (`updated_by`, `updated_at`, `version`) before rewriting Excel so concurrent edits to *different* advisories never clobber each other.
+6. **Live Cross-Replica SSE & UI Auto-Sync**:
+   - `JobRunner.sse_stream()` polls `distributed_jobs` when `sync_db` is configured so all connected browsers receive real-time progress across `api-1`, `api-2`, and `worker`.
+   - `ReviewAdvisoriesView.tsx` polls every 10s when clean (`dirtyCount === 0`) and displays a non-destructive reload banner when unsaved local edits conflict with newer server revisions.

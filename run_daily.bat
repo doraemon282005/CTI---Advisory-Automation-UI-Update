@@ -8,5 +8,5 @@ if not exist "%PYTHON%" (
     exit /b 1
 )
 
-"%PYTHON%" -m src.pipeline %*
+"%PYTHON%" -m src.pipeline --now %*
 exit /b %ERRORLEVEL%

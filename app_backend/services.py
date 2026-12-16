@@ -22,6 +22,7 @@ from src.net import configure_tls, redact_secrets
 from src.org_manager import (
     DEFAULT_ORG_ID,
     OrgValidationError,
+    acquire_org_write_lock,
     bootstrap_org_workspace,
     get_org_dir,
     get_org_onboarding_status,
@@ -302,7 +303,8 @@ class DesktopAppState:
             ws = self._explicit_vil_dir
         else:
             ws = get_org_dir(clean_id, app_data_dir=self.app_data_dir)
-        bootstrap_org_workspace(clean_id, ws, defaults_dir=self.defaults_dir)
+        if not (ws / ".org_meta.json").exists():
+            bootstrap_org_workspace(clean_id, ws, defaults_dir=self.defaults_dir)
         return ws
 
     def get_secrets_store(self, org_id: str, ws_dir: Optional[Path] = None) -> SecretsStore:
@@ -522,13 +524,14 @@ class DesktopService:
         ws = self.state.get_org_workspace(org_id)
         defs = self.state.defaults_dir if org_id == DEFAULT_ORG_ID else (ws / "__no_vil_defaults__")
         try:
-            status = replace_workspace_file(
-                ws,
-                file_key,
-                content,
-                original_filename=filename,
-                defaults_dir=defs,
-            )
+            with acquire_org_write_lock(ws):
+                status = replace_workspace_file(
+                    ws,
+                    file_key,
+                    content,
+                    original_filename=filename,
+                    defaults_dir=defs,
+                )
             self.state.auth.record_audit(actor["username"], "file_upload", "%s:%s" % (org_id, file_key), filename or file_key)
             return {"ok": True, "file": status}
         except WorkspaceValidationError as exc:
@@ -545,7 +548,8 @@ class DesktopService:
             raise ApiError(409, "job_running", "Cannot reset workspace files while a job is running")
         ws = self.state.get_org_workspace(org_id)
         try:
-            status = reset_file_to_default(ws, file_key, defaults_dir=self.state.defaults_dir)
+            with acquire_org_write_lock(ws):
+                status = reset_file_to_default(ws, file_key, defaults_dir=self.state.defaults_dir)
             self.state.auth.record_audit(actor["username"], "file_reset", "%s:%s" % (org_id, file_key), "Restored default")
             return {"ok": True, "file": status}
         except FileNotFoundError as exc:
@@ -577,11 +581,12 @@ class DesktopService:
         _require_role(actor, ("admin",))
         org_id = self._org_id(actor)
         ws = self.state.get_org_workspace(org_id)
-        cfg = Config(workspace_dir=ws, apply_env=False, org_id=org_id)
-        _merge_non_secret_settings(cfg, settings)
-        cfg.save_non_secret_config()
-        store = self.state.get_secrets_store(org_id, ws)
-        store.update_secrets(secrets)
+        with acquire_org_write_lock(ws):
+            cfg = Config(workspace_dir=ws, apply_env=False, org_id=org_id)
+            _merge_non_secret_settings(cfg, settings)
+            cfg.save_non_secret_config()
+            store = self.state.get_secrets_store(org_id, ws)
+            store.update_secrets(secrets)
         self.state.auth.record_audit(actor["username"], "settings_saved", org_id, "Updated settings/secrets")
         merged_cfg = self.state.build_config(org_id)
         return {
@@ -623,7 +628,7 @@ class DesktopService:
                 % (org_id, ", ".join(onb["missing_or_invalid"])),
             )
 
-    def run_daily(self, actor: Dict[str, Any], hours: Optional[int], force: bool, dry_run_merges: bool, end_at_now: bool = False) -> Dict[str, Any]:
+    def run_daily(self, actor: Dict[str, Any], hours: Optional[int], force: bool, dry_run_merges: bool, end_at_now: bool = True) -> Dict[str, Any]:
         _require_role(actor, ("admin", "reviewer"))
         org_id = self._org_id(actor)
         self._ensure_org_ready(org_id)
@@ -751,8 +756,9 @@ class DesktopService:
             raise ApiError(409, "job_running", "Cannot save advisory edits while a job is running")
         pipe = self.state.build_pipeline(org_id)
         try:
-            res = pipe.save_review_updates(date_str, updates, actor=actor["username"])
-            data = pipe.load_day_records(date_str)
+            with pipe._org_write_lock():
+                res = pipe.save_review_updates(date_str, updates, actor=actor["username"])
+                data = pipe.load_day_records(date_str)
             self.state.auth.record_audit(actor["username"], "advisories_updated", "%s:%s" % (org_id, date_str), "updated=%d" % res.get("updated", 0))
             return {"save_result": res, "data": data}
         except ConcurrencyConflictError as exc:

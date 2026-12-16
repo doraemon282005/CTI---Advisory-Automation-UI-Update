@@ -32,15 +32,24 @@ export const ToastContainer: React.FC<{ toasts: ToastItem[]; onDismiss: (id: num
       {toasts.map((t) => (
         <div
           key={t.id}
-          className={`flex items-start gap-2 rounded-xl border px-3.5 py-2.5 text-xs font-medium shadow-lg ${
+          role="status"
+          className={`animate-fade-in flex items-start gap-2.5 rounded-xl border px-3.5 py-2.5 text-xs font-medium shadow-2xl backdrop-blur-md ${
             t.type === "ok"
-              ? "border-emerald-200 bg-emerald-50 text-emerald-900"
-              : "border-rose-200 bg-rose-50 text-rose-900"
+              ? "border-emerald-500/40 bg-[#111927]/95 text-emerald-200"
+              : "border-rose-500/40 bg-[#111927]/95 text-rose-200"
           }`}
         >
-          {t.type === "ok" ? <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" /> : <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />}
-          <span className="flex-1">{t.text}</span>
-          <button onClick={() => onDismiss(t.id)} className="text-slate-400 hover:text-slate-700">
+          {t.type === "ok" ? (
+            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
+          ) : (
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
+          )}
+          <span className="flex-1 leading-relaxed">{t.text}</span>
+          <button
+            onClick={() => onDismiss(t.id)}
+            aria-label="Dismiss notification"
+            className="text-slate-400 transition-colors hover:text-slate-100"
+          >
             <X className="h-3.5 w-3.5" />
           </button>
         </div>

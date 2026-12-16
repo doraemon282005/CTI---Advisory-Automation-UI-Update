@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { KeyRound, Loader2, ShieldAlert } from "lucide-react";
 import { api } from "../api";
+import { Button } from "../components/ui";
 import type { UserInfo } from "../types";
 
 interface Props {
@@ -63,26 +64,26 @@ export const LoginView: React.FC<Props> = ({ onSuccess, onCancel, forceChangeUse
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-      <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
+      <div className="animate-fade-in w-full max-w-md rounded-xl border border-slate-800 bg-[#111927] p-6 shadow-2xl">
         <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-navy-800 text-white">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-cyan-500/40 bg-cyan-500/15 text-cyan-300">
             {pendingUser ? <KeyRound className="h-5 w-5" /> : <ShieldAlert className="h-5 w-5" />}
           </div>
           <div>
-            <h2 className="text-base font-bold text-navy-900">
+            <h2 className="text-sm font-semibold text-slate-100">
               {pendingUser ? "Password Change Required" : "Sign in to CTI Advisory Studio"}
             </h2>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-slate-400">
               {pendingUser
                 ? `First-time login for ${pendingUser.username}. Set a personal password.`
-                : "Authenticate with your local analyst or administrator account."}
+                : "Authenticate with your analyst or administrator credentials."}
             </p>
           </div>
         </div>
 
         {error && (
-          <div className="mt-4 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700">
+          <div className="mt-4 rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs font-medium text-rose-200">
             {error}
           </div>
         )}
@@ -90,75 +91,63 @@ export const LoginView: React.FC<Props> = ({ onSuccess, onCancel, forceChangeUse
         {pendingUser ? (
           <form onSubmit={handleChangePassword} className="mt-4 space-y-3">
             <div>
-              <label className="block text-xs font-semibold text-slate-700">New Password (min 8 chars)</label>
+              <label className="block text-xs font-medium text-slate-300">New Password (min 8 chars)</label>
               <input
                 type="password"
                 required
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-navy-700 focus:outline-none"
+                className="mt-1 w-full rounded-lg border border-slate-700 bg-[#0B111B] px-3 py-2 text-sm text-slate-100 focus:border-cyan-500 focus:outline-none"
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700">Confirm New Password</label>
+              <label className="block text-xs font-medium text-slate-300">Confirm New Password</label>
               <input
                 type="password"
                 required
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-navy-700 focus:outline-none"
+                className="mt-1 w-full rounded-lg border border-slate-700 bg-[#0B111B] px-3 py-2 text-sm text-slate-100 focus:border-cyan-500 focus:outline-none"
               />
             </div>
             <div className="flex justify-end gap-2 pt-2">
-              <button
-                type="submit"
-                disabled={busy}
-                className="inline-flex items-center gap-2 rounded-lg bg-navy-800 px-4 py-2 text-xs font-semibold text-white hover:bg-navy-700 disabled:opacity-50"
-              >
+              <Button type="submit" variant="primary" disabled={busy}>
                 {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />} Update Password
-              </button>
+              </Button>
             </div>
           </form>
         ) : (
           <form onSubmit={handleLogin} className="mt-4 space-y-3">
             <div>
-              <label className="block text-xs font-semibold text-slate-700">Username</label>
+              <label className="block text-xs font-medium text-slate-300">Username</label>
               <input
                 type="text"
                 required
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
                 placeholder="admin or analyst1"
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-navy-700 focus:outline-none"
+                className="mt-1 w-full rounded-lg border border-slate-700 bg-[#0B111B] px-3 py-2 text-sm text-slate-100 placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700">Password</label>
+              <label className="block text-xs font-medium text-slate-300">Password</label>
               <input
                 type="password"
                 required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-navy-700 focus:outline-none"
+                className="mt-1 w-full rounded-lg border border-slate-700 bg-[#0B111B] px-3 py-2 text-sm text-slate-100 focus:border-cyan-500 focus:outline-none"
               />
             </div>
             <div className="flex justify-end gap-2 pt-2">
               {onCancel && (
-                <button
-                  type="button"
-                  onClick={onCancel}
-                  className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
-                >
+                <Button type="button" variant="secondary" onClick={onCancel}>
                   Cancel
-                </button>
+                </Button>
               )}
-              <button
-                type="submit"
-                disabled={busy}
-                className="inline-flex items-center gap-2 rounded-lg bg-navy-800 px-4 py-2 text-xs font-semibold text-white hover:bg-navy-700 disabled:opacity-50"
-              >
+              <Button type="submit" variant="primary" disabled={busy}>
                 {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />} Sign In
-              </button>
+              </Button>
             </div>
           </form>
         )}

@@ -76,3 +76,6 @@ SHOW ALL PIPELINE OPTIONS
 #   set CTI_USE_RUST=1   (or 0 / auto)
 # Build native cti_core (requires Rust + MSVC + maturin):
 #   cd rust\cti_core && ..\..\.venv\Scripts\maturin.exe develop --release
+
+# Build single-click standalone desktop executable (CTI Advisory Studio.exe)
+powershell -ExecutionPolicy Bypass -File build\build_windows.ps1 -RunSmokeTest

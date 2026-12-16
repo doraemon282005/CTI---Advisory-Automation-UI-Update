@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { CheckCircle2, Save } from "lucide-react";
+import { Button } from "../components/ui";
 import type { AdvisoryRecord } from "../types";
 
 interface Props {
@@ -57,113 +58,132 @@ export const AdvisoryEditorPanel: React.FC<Props> = ({ record, onSave, onApprove
   };
 
   return (
-    <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50/70 p-4 text-xs">
-      <div className="flex items-center justify-between">
-        <span className="font-bold uppercase tracking-wide text-slate-700">Structured Editor</span>
-        <div className="flex items-center gap-2">
-          {dirty && <span className="font-semibold text-amber-700">Unsaved changes</span>}
+    <div className="space-y-3.5 rounded-xl border border-slate-800 bg-[#0B111B]/80 p-4 text-xs">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="font-semibold uppercase tracking-wider text-slate-300">Structured Editor & Approval</span>
+        <div className="flex flex-wrap items-center gap-2">
+          {dirty && <span className="font-medium text-amber-300">Unsaved field edits</span>}
           {onApprove && (
-            <button
+            <Button
               type="button"
+              size="xs"
+              variant={record.approval_valid ? "success" : "primary"}
               onClick={onApprove}
-              className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 font-semibold ${
-                record.approval_valid
-                  ? "bg-emerald-100 text-emerald-800"
-                  : "bg-navy-800 text-white hover:bg-navy-700"
-              }`}
             >
               <CheckCircle2 className="h-3.5 w-3.5" />
               {record.approval_valid ? "Approved" : "Approve for Publication"}
-            </button>
+            </Button>
           )}
-          <button
-            type="button"
-            onClick={handleApply}
-            className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1 font-semibold text-slate-700 hover:bg-slate-100"
-          >
+          <Button type="button" size="xs" variant="secondary" onClick={handleApply}>
             <Save className="h-3.5 w-3.5" /> Stage Edits
-          </button>
+          </Button>
         </div>
       </div>
 
-      {error && <div className="rounded bg-rose-50 px-3 py-1.5 text-rose-700">{error}</div>}
+      {error && (
+        <div className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-1.5 text-rose-200">{error}</div>
+      )}
 
       <div>
-        <label className="font-semibold text-slate-600">Heading</label>
+        <label className="font-medium text-slate-300">Heading</label>
         <input
           type="text"
           value={heading}
-          onChange={(e) => { setHeading(e.target.value); setDirty(true); }}
-          className="mt-1 w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5"
+          onChange={(e) => {
+            setHeading(e.target.value);
+            setDirty(true);
+          }}
+          className="mt-1 w-full rounded-lg border border-slate-700 bg-[#111927] px-3 py-1.5 text-slate-100 focus:border-cyan-500 focus:outline-none"
         />
       </div>
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div>
-          <label className="font-semibold text-slate-600">CVEs (comma-separated)</label>
+          <label className="font-medium text-slate-300">CVEs (comma-separated)</label>
           <input
             type="text"
             value={cves}
-            onChange={(e) => { setCves(e.target.value); setDirty(true); }}
-            className="mt-1 w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 font-mono"
+            onChange={(e) => {
+              setCves(e.target.value);
+              setDirty(true);
+            }}
+            className="mt-1 w-full rounded-lg border border-slate-700 bg-[#111927] px-3 py-1.5 font-mono text-slate-100 focus:border-cyan-500 focus:outline-none"
           />
         </div>
         <div>
-          <label className="font-semibold text-slate-600">CVSS Score (0–10)</label>
+          <label className="font-medium text-slate-300">CVSS Score (0–10)</label>
           <input
             type="text"
             value={cvss}
-            onChange={(e) => { setCvss(e.target.value); setDirty(true); }}
-            className="mt-1 w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 font-mono"
+            onChange={(e) => {
+              setCvss(e.target.value);
+              setDirty(true);
+            }}
+            className="mt-1 w-full rounded-lg border border-slate-700 bg-[#111927] px-3 py-1.5 font-mono text-slate-100 focus:border-cyan-500 focus:outline-none"
           />
         </div>
         <div>
-          <label className="font-semibold text-slate-600">Affected Products</label>
+          <label className="font-medium text-slate-300">Affected Products</label>
           <input
             type="text"
             value={products}
-            onChange={(e) => { setProducts(e.target.value); setDirty(true); }}
-            className="mt-1 w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5"
+            onChange={(e) => {
+              setProducts(e.target.value);
+              setDirty(true);
+            }}
+            className="mt-1 w-full rounded-lg border border-slate-700 bg-[#111927] px-3 py-1.5 text-slate-100 focus:border-cyan-500 focus:outline-none"
           />
         </div>
         <div>
-          <label className="font-semibold text-slate-600">Affected Versions</label>
+          <label className="font-medium text-slate-300">Affected Versions</label>
           <input
             type="text"
             value={versions}
-            onChange={(e) => { setVersions(e.target.value); setDirty(true); }}
-            className="mt-1 w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5"
+            onChange={(e) => {
+              setVersions(e.target.value);
+              setDirty(true);
+            }}
+            className="mt-1 w-full rounded-lg border border-slate-700 bg-[#111927] px-3 py-1.5 text-slate-100 focus:border-cyan-500 focus:outline-none"
           />
         </div>
       </div>
 
       <div>
-        <label className="font-semibold text-slate-600">Security Impact / Summary</label>
+        <label className="font-medium text-slate-300">Security Impact / Summary</label>
         <textarea
           rows={3}
           value={impact}
-          onChange={(e) => { setImpact(e.target.value); setDirty(true); }}
-          className="mt-1 w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5"
+          onChange={(e) => {
+            setImpact(e.target.value);
+            setDirty(true);
+          }}
+          className="mt-1 w-full rounded-lg border border-slate-700 bg-[#111927] px-3 py-1.5 text-slate-100 focus:border-cyan-500 focus:outline-none"
         />
       </div>
 
       <div>
-        <label className="font-semibold text-slate-600">Recommendation</label>
+        <label className="font-medium text-slate-300">Recommendation</label>
         <textarea
           rows={2}
           value={recommendation}
-          onChange={(e) => { setRecommendation(e.target.value); setDirty(true); }}
-          className="mt-1 w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5"
+          onChange={(e) => {
+            setRecommendation(e.target.value);
+            setDirty(true);
+          }}
+          className="mt-1 w-full rounded-lg border border-slate-700 bg-[#111927] px-3 py-1.5 text-slate-100 focus:border-cyan-500 focus:outline-none"
         />
       </div>
 
       <div>
-        <label className="font-semibold text-slate-600">Reference Links (one per line)</label>
+        <label className="font-medium text-slate-300">Reference Links (one per line)</label>
         <textarea
           rows={2}
           value={links}
-          onChange={(e) => { setLinks(e.target.value); setDirty(true); }}
-          className="mt-1 w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-[11px]"
+          onChange={(e) => {
+            setLinks(e.target.value);
+            setDirty(true);
+          }}
+          className="mt-1 w-full rounded-lg border border-slate-700 bg-[#111927] px-3 py-1.5 font-mono text-[11px] text-slate-100 focus:border-cyan-500 focus:outline-none"
         />
       </div>
     </div>

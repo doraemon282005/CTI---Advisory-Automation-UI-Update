@@ -2,22 +2,34 @@
 @tailwind components;
 @tailwind utilities;
 
-body {
-  font-family: Inter, "Segoe UI", system-ui, -apple-system, sans-serif;
+@layer base {
+  html {
+    color-scheme: dark;
+  }
+
+  body {
+    font-family: Inter, "Segoe UI", system-ui, -apple-system, sans-serif;
+    background-color: #0b111b;
+    color: #e2e8f0;
+  }
 }
 
-/* Custom subtle scrollbars for analyst review tables and log panels */
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Custom dark SOC scrollbars for analyst review tables and console logs */
 ::-webkit-scrollbar {
   width: 8px;
   height: 8px;
 }
 ::-webkit-scrollbar-track {
-  background: #f1f5f9;
+  background: #0b111b;
 }
 ::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
+  background: #283548;
   border-radius: 4px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #94a3b8;
+  background: #3b4d68;
 }

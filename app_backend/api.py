@@ -184,7 +184,7 @@ def dispatch_json(
             hours=data.get("hours"),
             force=bool(data.get("force", False)),
             dry_run_merges=bool(data.get("dry_run_merges", False)),
-            end_at_now=bool(data.get("end_at_now", False)),
+            end_at_now=bool(data.get("end_at_now", True)),
         )
     if m == "POST" and path == "/api/jobs/process-reviewed":
         return 200, service.process_reviewed(actor, target_date=data.get("target_date"))

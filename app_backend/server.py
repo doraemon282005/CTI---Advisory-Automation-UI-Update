@@ -72,7 +72,7 @@ class RunDailyRequest(BaseModel):
     hours: Optional[int] = Field(default=None, ge=1, le=720)
     force: bool = False
     dry_run_merges: bool = False
-    end_at_now: bool = False
+    end_at_now: bool = True
 
 
 class ProcessReviewedRequest(BaseModel):

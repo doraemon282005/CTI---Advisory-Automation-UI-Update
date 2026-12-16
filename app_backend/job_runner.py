@@ -241,19 +241,68 @@ class JobRunner:
         return {"cancelled": True, "job_id": snap["job_id"]}
 
     async def sse_stream(self):
-        """Async generator yielding Server-Sent Events lines."""
+        """Async generator yielding Server-Sent Events lines (syncs across API/worker replicas)."""
         import json
 
         q = self.subscribe()
         try:
             initial = self.get_state()
+            last_marker = (
+                initial.get("job_id"),
+                initial.get("status"),
+                initial.get("stage"),
+                initial.get("percent"),
+                initial.get("message"),
+                len(initial.get("logs") or []),
+            )
             yield "event: snapshot\ndata: %s\n\n" % json.dumps(initial, default=str)
+            idle_ticks = 0
+            poll_secs = 1.0 if self.sync_db is not None else 15.0
             while True:
                 try:
-                    msg = await asyncio.to_thread(q.get, True, 15.0)
-                    yield "event: %s\ndata: %s\n\n" % (msg["event"], json.dumps(msg["data"], default=str))
+                    msg = await asyncio.to_thread(q.get, True, poll_secs)
+                    idle_ticks = 0
+                    data = msg["data"]
+                    if isinstance(data, dict) and "status" in data:
+                        last_marker = (
+                            data.get("job_id"),
+                            data.get("status"),
+                            data.get("stage"),
+                            data.get("percent"),
+                            data.get("message"),
+                            len(data.get("logs") or []) if "logs" in data else last_marker[5],
+                        )
+                    yield "event: %s\ndata: %s\n\n" % (msg["event"], json.dumps(data, default=str))
                 except queue.Empty:
-                    yield ": keepalive\n\n"
+                    idle_ticks += 1
+                    if self.sync_db is not None:
+                        remote = self.sync_db.get_latest_org_job(self.org_id)
+                        if remote is not None:
+                            logs = remote.get("logs") or []
+                            marker = (
+                                remote.get("job_id"),
+                                remote.get("status"),
+                                remote.get("stage"),
+                                remote.get("percent"),
+                                remote.get("message"),
+                                len(logs),
+                            )
+                            if marker != last_marker:
+                                prev_len = last_marker[5] if remote.get("job_id") == last_marker[0] else 0
+                                for entry in logs[prev_len:]:
+                                    yield "event: log\ndata: %s\n\n" % json.dumps(entry, default=str)
+                                ev_name = (
+                                    str(remote.get("status"))
+                                    if remote.get("status") in ("completed", "failed", "cancelled")
+                                    else "progress"
+                                )
+                                yield "event: %s\ndata: %s\n\n" % (ev_name, json.dumps(remote, default=str))
+                                last_marker = marker
+                                idle_ticks = 0
+                                continue
+                    if self.sync_db is None or idle_ticks >= 15:
+                        idle_ticks = 0
+                        yield ": keepalive\n\n"
         finally:
             self.unsubscribe(q)
 

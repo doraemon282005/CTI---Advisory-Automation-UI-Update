@@ -244,9 +244,24 @@ class SyncDatabase:
             except Exception:
                 pass
 
+    def _ensure_pg_conn(self) -> None:
+        if not self.is_pg:
+            return
+        try:
+            cur = self._conn.cursor()
+            cur.execute("SELECT 1")
+            cur.fetchone()
+        except Exception:
+            try:
+                self._conn.close()
+            except Exception:
+                pass
+            self._conn = self._connect_pg(self.db_url)
+
     @contextmanager
     def transaction(self) -> Iterator[None]:
         with self._lock:
+            self._ensure_pg_conn()
             try:
                 yield
                 self._conn.commit()
@@ -259,6 +274,7 @@ class SyncDatabase:
 
     def execute(self, sql: str, params: Sequence[Any] = ()) -> int:
         with self._lock:
+            self._ensure_pg_conn()
             adapted = self._adapt_sql(sql)
             if self.is_pg:
                 cur = self._conn.cursor()
@@ -271,6 +287,7 @@ class SyncDatabase:
 
     def fetchone(self, sql: str, params: Sequence[Any] = ()) -> Optional[Dict[str, Any]]:
         with self._lock:
+            self._ensure_pg_conn()
             adapted = self._adapt_sql(sql)
             if self.is_pg:
                 cur = self._conn.cursor()
@@ -287,6 +304,7 @@ class SyncDatabase:
 
     def fetchall(self, sql: str, params: Sequence[Any] = ()) -> List[Dict[str, Any]]:
         with self._lock:
+            self._ensure_pg_conn()
             adapted = self._adapt_sql(sql)
             if self.is_pg:
                 cur = self._conn.cursor()
@@ -457,6 +475,54 @@ class SyncDatabase:
             (org_id, scan_date),
         )
         return {str(r["advisory_id"]): int(r["version"]) for r in rows}
+
+    def list_daily_advisories(self, org_id: str, scan_date: str) -> Dict[str, Dict[str, Any]]:
+        """Return authoritative advisory payloads + metadata keyed by advisory_id."""
+        rows = self.fetchall(
+            "SELECT advisory_id, version, updated_by, updated_at, published_by, published_at, payload_json "
+            "FROM advisories WHERE org_id = ? AND scan_date = ?",
+            (org_id, scan_date),
+        )
+        out: Dict[str, Dict[str, Any]] = {}
+        for r in rows:
+            adv_id = str(r.get("advisory_id") or "")
+            if not adv_id:
+                continue
+            try:
+                rec = json.loads(r.get("payload_json") or "{}")
+                if not isinstance(rec, dict):
+                    rec = {}
+            except (ValueError, TypeError):
+                rec = {}
+            rec["advisory_id"] = adv_id
+            rec["version"] = int(r.get("version") or 1)
+            rec["updated_by"] = str(r.get("updated_by") or "")
+            rec["updated_at"] = str(r.get("updated_at") or "")
+            if r.get("published_by"):
+                rec["published_by"] = str(r["published_by"])
+            if r.get("published_at"):
+                rec["published_at"] = str(r["published_at"])
+            out[adv_id] = rec
+        return out
+
+    @contextmanager
+    def org_advisory_lock(self, org_id: str) -> Iterator[None]:
+        """Acquire a cluster-wide advisory mutex on PostgreSQL (no-op on SQLite where file lock applies)."""
+        if not self.is_pg:
+            yield
+            return
+        with self._lock:
+            self._ensure_pg_conn()
+            cur = self._conn.cursor()
+            cur.execute("SELECT pg_advisory_lock(hashtext(%s))", (str(org_id or "vil"),))
+            try:
+                yield
+            finally:
+                try:
+                    cur2 = self._conn.cursor()
+                    cur2.execute("SELECT pg_advisory_unlock(hashtext(%s))", (str(org_id or "vil"),))
+                except Exception:
+                    pass
 
     def record_published_advisories(
         self,
