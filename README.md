@@ -183,3 +183,8 @@ All tests use mocked HTTP/LLM clients and do not require API credentials. Shared
 - **Pre-triage clustering & batched triage:** Deterministic duplicate clusters (canonical URL, SimHash `<= 3`, or primary CVE + product) are grouped before LLM triage and evaluated in batches (`gemini.triage_batch_size`, default `5`), with SQLite `triage_cache` reuse across runs.
 - **Model split:** Optional `gemini.triage_model` (triage/adjudication) and `gemini.report_model` (merged/detailed report text) in `config.json`, defaulting to `gemini.model`.
 - **Intel caching:** 24h bulk CISA KEV & bulk EPSS CSV.gz cache (`data/intel_cache/`), 30-day TTL for `"Analyzed"` NVD CVEs, and cached `.docx` template prototypes with parallel Word/PDF export. See `docs/PERF.md` for before/after benchmarks.
+
+## Single-Click Desktop Application & Rolling 24h Window
+
+- **Rolling 24-Hour Scan Window:** Running a daily scan for the past 24 hours (`Run Daily Scan` in UI, `.\run_daily.bat`, or `python -m src.pipeline`) defaults to `now - 24h -> now` from that exact moment back 24 hours (pass `--midnight` in CLI or uncheck the UI checkbox for midnight-aligned runs).
+- **Single-Click `.exe` (`CTI Advisory Studio.exe`):** Double-click `CTI Advisory Studio.exe` (or `dist\CTI Advisory Studio.exe`) to launch the full desktop app with zero terminal setup. Optionally place a `.env` file beside the `.exe` with `CTI_DATABASE_URL` or `CTI_REMOTE_SERVER_URL` to connect multiple team workstations to the same shared database/server.
