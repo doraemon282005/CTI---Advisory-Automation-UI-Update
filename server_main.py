@@ -37,7 +37,7 @@ def build_app():
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Run CTI Advisory Studio synchronized multi-user server.")
-    parser.add_argument("--host", default=os.environ.get("CTI_HOST", "0.0.0.0"))
+    parser.add_argument("--host", default=os.environ.get("CTI_HOST", "127.0.0.1"))
     parser.add_argument("--port", type=int, default=int(os.environ.get("CTI_PORT", "8000")))
     parser.add_argument("--workers", type=int, default=int(os.environ.get("CTI_WORKERS", "1")))
     args = parser.parse_args()

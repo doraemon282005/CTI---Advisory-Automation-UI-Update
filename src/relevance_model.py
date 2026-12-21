@@ -38,21 +38,70 @@ def _tokens(text: str) -> List[str]:
             if t not in STOP_WORDS and t != "cve" and not re.fullmatch(r"cve-\d{4}-\d+", t) and len(t) > 1]
 
 
+def _bigrams(tokens: Sequence[str]) -> List[str]:
+    return ["bigram:%s_%s" % (tokens[i], tokens[i + 1]) for i in range(len(tokens) - 1)]
+
+
+_THREAT_SIGNALS = (
+    ("kev", re.compile(r"\b(cisa\s+kev|known\s+exploited)\b", re.I)),
+    ("exploited", re.compile(r"\b(actively\s+exploited|in\s+the\s+wild|exploit\s+available|poc\s+exploit)\b", re.I)),
+    ("zero_day", re.compile(r"\b(zero[- ]day|0[- ]day)\b", re.I)),
+    ("ransomware", re.compile(r"\bransomware\b", re.I)),
+    ("rce", re.compile(r"\b(remote\s+code\s+execution|rce)\b", re.I)),
+)
+
+
 def extract_features(record: Dict) -> List[str]:
     features: List[str] = []
-    for field in ("advisory_heading", "impact_summary", "source_name"):
-        features.extend("term:%s" % t for t in _tokens(str(record.get(field) or "")))
+    heading_tokens = _tokens(str(record.get("advisory_heading") or ""))
+    for t in heading_tokens:
+        features.extend(["term:%s" % t] * 2)
+    features.extend(_bigrams(heading_tokens))
+
+    summary_tokens = _tokens(str(record.get("impact_summary") or ""))
+    # Cap repeated unigrams in long summaries so they don't drown out heading/metadata signals
+    summary_counts: Counter = Counter(summary_tokens)
+    for t, cnt in summary_counts.items():
+        features.extend(["term:%s" % t] * min(cnt, 3))
+    features.extend(_bigrams(summary_tokens[:40]))
+
+    for t in _tokens(str(record.get("source_name") or "")):
+        features.append("source:%s" % t)
+        features.append("term:%s" % t)
+
     app = str(record.get("matched_app_name") or record.get("matched_app") or "")
     for t in _tokens(app):
         features.extend(["app:%s" % t] * 3)
+    for t in _tokens(str(record.get("affected_products") or "")):
+        features.extend(["prod:%s" % t] * 2)
+
     severity = str(record.get("severity") or "").strip().upper()
     if severity:
         features.append("severity:%s" % severity.lower())
     adv_type = str(record.get("advisory_type") or "").strip()
     if adv_type:
         features.append("type:%s" % adv_type.lower())
-    if re.search(r"CVE-\d{4}-\d+", " ".join(str(record.get(k) or "") for k in ("cve_details", "advisory_heading")), re.I):
+
+    raw_cvss = str(record.get("cvss_score") or "").replace("(Base)", "").strip()
+    try:
+        cvss = float(raw_cvss)
+        if cvss >= 9.0:
+            features.append("cvss:critical")
+        elif cvss >= 7.0:
+            features.append("cvss:high")
+        elif cvss >= 4.0:
+            features.append("cvss:medium")
+        elif cvss >= 0.0:
+            features.append("cvss:low")
+    except ValueError:
+        pass
+
+    combined_text = " ".join(str(record.get(k) or "") for k in ("advisory_heading", "impact_summary", "cve_details"))
+    if re.search(r"CVE-\d{4}-\d+", combined_text, re.I):
         features.append("has:cve")
+    for sig_name, sig_re in _THREAT_SIGNALS:
+        if sig_re.search(combined_text):
+            features.append("signal:%s" % sig_name)
     return features
 
 
@@ -99,9 +148,27 @@ class RelevanceModel:
         self.cv_metrics = self._cross_validate(examples) if self.trained else {}
         return self
 
+    def partial_fit(self, records: Iterable[Dict]) -> "RelevanceModel":
+        """Incrementally update model counts with newly labelled records."""
+        data = self.labelled(records)
+        if not data:
+            return self
+        for r, label in data:
+            feats = extract_features(r)
+            self.label_counts[label] += 1
+            self.class_counts[label] += 1
+            self.feature_counts[label].update(feats)
+            self.total_features[label] += len(feats)
+            self.vocabulary.update(feats)
+        self.trained = all(self.label_counts.get(c, 0) >= MIN_LABELS_PER_CLASS for c in CLASSES)
+        self.trained_at = datetime.now().strftime("%Y-%m-%d %H:%M")
+        return self
+
     def _log_likelihood(self, feats: List[str], label: str) -> float:
         total = sum(self.class_counts.values())
-        prior = math.log((self.class_counts[label] + self.alpha) / (total + self.alpha * len(CLASSES)))
+        empirical_prior = (self.class_counts[label] + self.alpha) / (total + self.alpha * len(CLASSES))
+        # Tempered prior blends empirical frequency with uniform prior to resist heavy class imbalance
+        prior = math.log(0.5 * empirical_prior + 0.5 / len(CLASSES))
         denom = self.total_features[label] + self.alpha * max(len(self.vocabulary), 1)
         counts = self.feature_counts[label]
         return prior + sum(math.log((counts.get(f, 0) + self.alpha) / denom) for f in feats if f in self.vocabulary)
@@ -117,6 +184,24 @@ class RelevanceModel:
         if not self.trained:
             return None
         return self._prob(extract_features(record))
+
+    def predict_with_explanation(self, record: Dict, top_n: int = 5) -> Tuple[Optional[float], str, List[Tuple[str, float]]]:
+        """Return (probability, suggestion, top_contributing_features)."""
+        if not self.trained:
+            return None, "", []
+        feats = extract_features(record)
+        prob = self._prob(feats)
+        ds = self.total_features["Selected"] + self.alpha * max(len(self.vocabulary), 1)
+        dr = self.total_features["Rejected"] + self.alpha * max(len(self.vocabulary), 1)
+        contribs: Dict[str, float] = {}
+        for f in feats:
+            if f not in self.vocabulary:
+                continue
+            lo = math.log((self.feature_counts["Selected"].get(f, 0) + self.alpha) / ds) - \
+                math.log((self.feature_counts["Rejected"].get(f, 0) + self.alpha) / dr)
+            contribs[f] = contribs.get(f, 0.0) + lo
+        top = sorted(contribs.items(), key=lambda kv: abs(kv[1]), reverse=True)[:top_n]
+        return prob, self.suggestion(prob), top
 
     @staticmethod
     def suggestion(probability: Optional[float]) -> str:

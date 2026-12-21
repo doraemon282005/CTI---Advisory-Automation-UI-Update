@@ -3,8 +3,13 @@ from __future__ import annotations
 
 import logging
 import re
+import zipfile
 from pathlib import Path
 from typing import Any, Dict, List, Optional
+
+MAX_OOXML_ENTRIES = 500
+MAX_OOXML_UNCOMPRESSED_BYTES = 150 * 1024 * 1024  # 150 MB
+MAX_OOXML_RATIO = 100.0
 
 import openpyxl
 from docx import Document
@@ -30,6 +35,15 @@ class WorkspaceValidationError(ValueError):
 
 def _norm_header(value: Any) -> str:
     return re.sub(r"[^a-z0-9]+", " ", _cell_text(value).casefold()).strip()
+
+
+def _safe_close_wb(wb: Any) -> None:
+    if wb is None:
+        return
+    try:
+        wb.close()
+    except Exception as exc:
+        logger.debug("Workbook close warning: %s", exc)
 
 
 def validate_inventory(path: Path) -> Dict[str, Any]:
@@ -79,11 +93,7 @@ def validate_inventory(path: Path) -> Dict[str, Any]:
             "errors": ["Could not read Excel file: %s" % exc],
         }
     finally:
-        if wb is not None:
-            try:
-                wb.close()
-            except Exception:
-                pass
+        _safe_close_wb(wb)
 
     try:
         inv = ApplicationInventory(path)
@@ -157,11 +167,7 @@ def validate_telecom_list(path: Path) -> Dict[str, Any]:
             "errors": ["Could not read Excel file: %s" % exc],
         }
     finally:
-        if wb is not None:
-            try:
-                wb.close()
-            except Exception:
-                pass
+        _safe_close_wb(wb)
 
     try:
         matcher = NameListMatcher(path, TELECOM_HEADER_ALIASES)
@@ -233,11 +239,7 @@ def validate_vendor_list(path: Path) -> Dict[str, Any]:
             "errors": ["Could not read Excel file: %s" % exc],
         }
     finally:
-        if wb is not None:
-            try:
-                wb.close()
-            except Exception:
-                pass
+        _safe_close_wb(wb)
 
     try:
         matcher = NameListMatcher(path, VENDOR_HEADER_ALIASES)
@@ -309,11 +311,7 @@ def validate_advisory_formats(path: Path) -> Dict[str, Any]:
             "errors": ["Could not read Advisory Formats.xlsx: %s" % exc],
         }
     finally:
-        if wb is not None:
-            try:
-                wb.close()
-            except Exception:
-                pass
+        _safe_close_wb(wb)
 
 
 def validate_detailed_report_template(path: Path) -> Dict[str, Any]:
@@ -406,11 +404,7 @@ def validate_team_mapping(path: Path) -> Dict[str, Any]:
             "errors": ["Could not read Team Mapping.xlsx: %s" % exc],
         }
     finally:
-        if wb is not None:
-            try:
-                wb.close()
-            except Exception:
-                pass
+        _safe_close_wb(wb)
 
 
 _VALIDATORS = {
@@ -423,11 +417,55 @@ _VALIDATORS = {
 }
 
 
+def validate_ooxml_safety(path: Path) -> Optional[str]:
+    """Screen .xlsx/.docx ZIP containers for zip-bombs, traversal entries, and embedded macros."""
+    path = Path(path)
+    if not zipfile.is_zipfile(path):
+        return "File is not a valid OOXML (.xlsx/.docx) ZIP archive."
+    try:
+        with zipfile.ZipFile(path, "r") as zf:
+            infos = zf.infolist()
+            if len(infos) > MAX_OOXML_ENTRIES:
+                return "Archive contains too many entries (%d > %d)." % (len(infos), MAX_OOXML_ENTRIES)
+            total_uncomp = 0
+            total_comp = 0
+            for info in infos:
+                name = info.filename or ""
+                norm_name = name.replace("\\", "/")
+                if norm_name.startswith("/") or ".." in norm_name.split("/"):
+                    return "Archive contains unsafe path entry: %s" % name
+                if norm_name.lower().endswith("vbaproject.bin"):
+                    return "Macro-enabled OOXML files (vbaProject.bin) are not permitted."
+                total_uncomp += max(0, int(info.file_size))
+                total_comp += max(0, int(info.compress_size))
+            if total_uncomp > MAX_OOXML_UNCOMPRESSED_BYTES:
+                return "Archive uncompressed size exceeds safety limit (%d MB)." % (
+                    MAX_OOXML_UNCOMPRESSED_BYTES // (1024 * 1024)
+                )
+            if total_comp > 0 and (total_uncomp / total_comp) > MAX_OOXML_RATIO:
+                return "Suspicious compression ratio detected (possible zip bomb)."
+    except zipfile.BadZipFile:
+        return "Corrupted OOXML ZIP archive."
+    return None
+
+
 def validate_workspace_file(file_key: str, path: Path) -> Dict[str, Any]:
     validator = _VALIDATORS.get(file_key)
     if validator is None:
         raise KeyError("Unknown workspace file_key: %s" % file_key)
-    return validator(Path(path))
+    target = Path(path)
+    if target.exists():
+        safety_err = validate_ooxml_safety(target)
+        if safety_err:
+            return {
+                "valid": False,
+                "file_key": file_key,
+                "entry_count": 0,
+                "sheets": [],
+                "summary": "Rejected unsafe archive",
+                "errors": [safety_err],
+            }
+    return validator(target)
 
 
 def assert_valid_workspace_file(file_key: str, path: Path) -> Dict[str, Any]:

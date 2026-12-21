@@ -58,15 +58,21 @@ class SecretsStore:
 
             clean_org = validate_org_id(org_id)
             self.service_name = "cti/%s" % clean_org
+            self._legacy_service_name: Optional[str] = None
         else:
-            ws_hash = hashlib.sha1(str(self.workspace_dir).casefold().encode("utf-8")).hexdigest()[:12]
+            ws_key = str(self.workspace_dir).casefold().encode("utf-8")
+            ws_hash = hashlib.sha256(ws_key).hexdigest()[:12]
+            legacy_hash = hashlib.sha1(ws_key, usedforsecurity=False).hexdigest()[:12]
             self.service_name = "%s:%s" % (service_prefix, ws_hash)
+            self._legacy_service_name = "%s:%s" % (service_prefix, legacy_hash)
 
     def get_secret(self, key: str) -> str:
         if key not in SECRET_KEYS:
             raise KeyError("Unknown secret key: %s" % key)
         try:
             val = keyring.get_password(self.service_name, key)
+            if not val and self._legacy_service_name:
+                val = keyring.get_password(self._legacy_service_name, key)
             return str(val or "")
         except KeyringError as exc:
             logger.warning("Keyring read failed for %s: %s", key, exc)
@@ -135,11 +141,19 @@ class SyncSecretsStore(SecretsStore):
         self.org_id = org_id or "vil"
         self.sync_db = sync_db
         self.service_name = "cti/%s" % self.org_id
-        self.master_key = (
-            master_key
-            or os.environ.get("CTI_SECRETS_MASTER_KEY")
-            or "dev-synchronized-master-key-change-in-prod"
+        env_key = str(master_key or os.environ.get("CTI_SECRETS_MASTER_KEY") or "").strip()
+        is_prod = (
+            os.environ.get("CTI_ENV", "").strip().lower() in ("prod", "production")
+            or bool(getattr(sync_db, "is_pg", False))
         )
+        if is_prod and (not env_key or env_key.lower().startswith(("change_me", "dev-synchronized"))):
+            raise RuntimeError(
+                "CTI_SECRETS_MASTER_KEY must be set to a strong secret in production / PostgreSQL mode."
+            )
+        if not env_key:
+            logger.warning("CTI_SECRETS_MASTER_KEY not set; using insecure local development fallback.")
+            env_key = "dev-synchronized-master-key-change-in-prod"
+        self.master_key = env_key
 
     def get_secret(self, key: str) -> str:
         if key not in SECRET_KEYS:

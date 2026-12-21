@@ -1,0 +1,799 @@
+('C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory Bionic\\Codebase UI '
+ 'Updation\\build\\pyinstaller_work\\cti_advisory_studio\\CTI Advisory '
+ 'Studio.pkg',
+ {'BINARY': True,
+  'DATA': True,
+  'EXECUTABLE': True,
+  'EXTENSION': True,
+  'PYMODULE': True,
+  'PYSOURCE': True,
+  'PYZ': False,
+  'SPLASH': True,
+  'SYMLINK': False},
+ [('pyi-contents-directory _internal', '', 'OPTION'),
+  ('PYZ-00.pyz',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory Bionic\\Codebase UI '
+   'Updation\\build\\pyinstaller_work\\cti_advisory_studio\\PYZ-00.pyz',
+   'PYZ'),
+  ('struct',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory Bionic\\Codebase UI '
+   'Updation\\build\\pyinstaller_work\\cti_advisory_studio\\localpycs\\struct.pyc',
+   'PYMODULE'),
+  ('pyimod01_archive',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory Bionic\\Codebase UI '
+   'Updation\\build\\pyinstaller_work\\cti_advisory_studio\\localpycs\\pyimod01_archive.pyc',
+   'PYMODULE'),
+  ('pyimod02_importers',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory Bionic\\Codebase UI '
+   'Updation\\build\\pyinstaller_work\\cti_advisory_studio\\localpycs\\pyimod02_importers.pyc',
+   'PYMODULE'),
+  ('pyimod03_ctypes',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory Bionic\\Codebase UI '
+   'Updation\\build\\pyinstaller_work\\cti_advisory_studio\\localpycs\\pyimod03_ctypes.pyc',
+   'PYMODULE'),
+  ('pyimod04_pywin32',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory Bionic\\Codebase UI '
+   'Updation\\build\\pyinstaller_work\\cti_advisory_studio\\localpycs\\pyimod04_pywin32.pyc',
+   'PYMODULE'),
+  ('pyiboot01_bootstrap',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\PyInstaller\\loader\\pyiboot01_bootstrap.py',
+   'PYSOURCE'),
+  ('pyi_rth_inspect',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\PyInstaller\\hooks\\rthooks\\pyi_rth_inspect.py',
+   'PYSOURCE'),
+  ('pyi_rth_pkgutil',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\PyInstaller\\hooks\\rthooks\\pyi_rth_pkgutil.py',
+   'PYSOURCE'),
+  ('pyi_rth_setuptools',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\PyInstaller\\hooks\\rthooks\\pyi_rth_setuptools.py',
+   'PYSOURCE'),
+  ('pyi_rth_multiprocessing',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\PyInstaller\\hooks\\rthooks\\pyi_rth_multiprocessing.py',
+   'PYSOURCE'),
+  ('launcher',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory Bionic\\Codebase UI '
+   'Updation\\desktop\\launcher.py',
+   'PYSOURCE'),
+  ('webview\\lib\\Microsoft.Web.WebView2.Core.dll',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\webview\\lib\\Microsoft.Web.WebView2.Core.dll',
+   'BINARY'),
+  ('webview\\lib\\Microsoft.Web.WebView2.WinForms.dll',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\webview\\lib\\Microsoft.Web.WebView2.WinForms.dll',
+   'BINARY'),
+  ('webview\\lib\\WebBrowserInterop.x64.dll',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\webview\\lib\\WebBrowserInterop.x64.dll',
+   'BINARY'),
+  ('webview\\lib\\WebBrowserInterop.x86.dll',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\webview\\lib\\WebBrowserInterop.x86.dll',
+   'BINARY'),
+  ('webview\\lib\\runtimes\\win-arm64\\native\\WebView2Loader.dll',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\webview\\lib\\runtimes\\win-arm64\\native\\WebView2Loader.dll',
+   'BINARY'),
+  ('webview\\lib\\runtimes\\win-x64\\native\\WebView2Loader.dll',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\webview\\lib\\runtimes\\win-x64\\native\\WebView2Loader.dll',
+   'BINARY'),
+  ('webview\\lib\\runtimes\\win-x86\\native\\WebView2Loader.dll',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\webview\\lib\\runtimes\\win-x86\\native\\WebView2Loader.dll',
+   'BINARY'),
+  ('pythonnet\\runtime\\Python.Runtime.dll',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\pythonnet\\runtime\\Python.Runtime.dll',
+   'BINARY'),
+  ('python314.dll',
+   'C:\\Users\\PwC\\AppData\\Local\\Python\\pythoncore-3.14-64\\python314.dll',
+   'BINARY'),
+  ('clr_loader\\ffi\\dlls\\amd64\\ClrLoader.dll',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\clr_loader\\ffi\\dlls\\amd64\\ClrLoader.dll',
+   'BINARY'),
+  ('clr_loader\\ffi\\dlls\\x86\\ClrLoader.dll',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\clr_loader\\ffi\\dlls\\x86\\ClrLoader.dll',
+   'BINARY'),
+  ('select.pyd',
+   'C:\\Users\\PwC\\AppData\\Local\\Python\\pythoncore-3.14-64\\DLLs\\select.pyd',
+   'EXTENSION'),
+  ('_multiprocessing.pyd',
+   'C:\\Users\\PwC\\AppData\\Local\\Python\\pythoncore-3.14-64\\DLLs\\_multiprocessing.pyd',
+   'EXTENSION'),
+  ('_zstd.pyd',
+   'C:\\Users\\PwC\\AppData\\Local\\Python\\pythoncore-3.14-64\\DLLs\\_zstd.pyd',
+   'EXTENSION'),
+  ('pyexpat.pyd',
+   'C:\\Users\\PwC\\AppData\\Local\\Python\\pythoncore-3.14-64\\DLLs\\pyexpat.pyd',
+   'EXTENSION'),
+  ('unicodedata.pyd',
+   'C:\\Users\\PwC\\AppData\\Local\\Python\\pythoncore-3.14-64\\DLLs\\unicodedata.pyd',
+   'EXTENSION'),
+  ('_lzma.pyd',
+   'C:\\Users\\PwC\\AppData\\Local\\Python\\pythoncore-3.14-64\\DLLs\\_lzma.pyd',
+   'EXTENSION'),
+  ('_bz2.pyd',
+   'C:\\Users\\PwC\\AppData\\Local\\Python\\pythoncore-3.14-64\\DLLs\\_bz2.pyd',
+   'EXTENSION'),
+  ('_hashlib.pyd',
+   'C:\\Users\\PwC\\AppData\\Local\\Python\\pythoncore-3.14-64\\DLLs\\_hashlib.pyd',
+   'EXTENSION'),
+  ('_ssl.pyd',
+   'C:\\Users\\PwC\\AppData\\Local\\Python\\pythoncore-3.14-64\\DLLs\\_ssl.pyd',
+   'EXTENSION'),
+  ('_decimal.pyd',
+   'C:\\Users\\PwC\\AppData\\Local\\Python\\pythoncore-3.14-64\\DLLs\\_decimal.pyd',
+   'EXTENSION'),
+  ('_queue.pyd',
+   'C:\\Users\\PwC\\AppData\\Local\\Python\\pythoncore-3.14-64\\DLLs\\_queue.pyd',
+   'EXTENSION'),
+  ('_socket.pyd',
+   'C:\\Users\\PwC\\AppData\\Local\\Python\\pythoncore-3.14-64\\DLLs\\_socket.pyd',
+   'EXTENSION'),
+  ('_overlapped.pyd',
+   'C:\\Users\\PwC\\AppData\\Local\\Python\\pythoncore-3.14-64\\DLLs\\_overlapped.pyd',
+   'EXTENSION'),
+  ('_asyncio.pyd',
+   'C:\\Users\\PwC\\AppData\\Local\\Python\\pythoncore-3.14-64\\DLLs\\_asyncio.pyd',
+   'EXTENSION'),
+  ('_wmi.pyd',
+   'C:\\Users\\PwC\\AppData\\Local\\Python\\pythoncore-3.14-64\\DLLs\\_wmi.pyd',
+   'EXTENSION'),
+  ('lxml\\sax.cp314-win_amd64.pyd',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\lxml\\sax.cp314-win_amd64.pyd',
+   'EXTENSION'),
+  ('lxml\\objectify.cp314-win_amd64.pyd',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\lxml\\objectify.cp314-win_amd64.pyd',
+   'EXTENSION'),
+  ('lxml\\html\\diff.cp314-win_amd64.pyd',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\lxml\\html\\diff.cp314-win_amd64.pyd',
+   'EXTENSION'),
+  ('lxml\\html\\_difflib.cp314-win_amd64.pyd',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\lxml\\html\\_difflib.cp314-win_amd64.pyd',
+   'EXTENSION'),
+  ('lxml\\etree.cp314-win_amd64.pyd',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\lxml\\etree.cp314-win_amd64.pyd',
+   'EXTENSION'),
+  ('lxml\\builder.cp314-win_amd64.pyd',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\lxml\\builder.cp314-win_amd64.pyd',
+   'EXTENSION'),
+  ('lxml\\_elementpath.cp314-win_amd64.pyd',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\lxml\\_elementpath.cp314-win_amd64.pyd',
+   'EXTENSION'),
+  ('_elementtree.pyd',
+   'C:\\Users\\PwC\\AppData\\Local\\Python\\pythoncore-3.14-64\\DLLs\\_elementtree.pyd',
+   'EXTENSION'),
+  ('PIL\\_webp.cp314-win_amd64.pyd',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\PIL\\_webp.cp314-win_amd64.pyd',
+   'EXTENSION'),
+  ('PIL\\_imagingtk.cp314-win_amd64.pyd',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\PIL\\_imagingtk.cp314-win_amd64.pyd',
+   'EXTENSION'),
+  ('PIL\\_avif.cp314-win_amd64.pyd',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\PIL\\_avif.cp314-win_amd64.pyd',
+   'EXTENSION'),
+  ('PIL\\_imagingcms.cp314-win_amd64.pyd',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\PIL\\_imagingcms.cp314-win_amd64.pyd',
+   'EXTENSION'),
+  ('PIL\\_imaging.cp314-win_amd64.pyd',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\PIL\\_imaging.cp314-win_amd64.pyd',
+   'EXTENSION'),
+  ('charset_normalizer\\cd.cp314-win_amd64.pyd',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\charset_normalizer\\cd.cp314-win_amd64.pyd',
+   'EXTENSION'),
+  ('charset_normalizer\\md.cp314-win_amd64.pyd',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\charset_normalizer\\md.cp314-win_amd64.pyd',
+   'EXTENSION'),
+  ('_uuid.pyd',
+   'C:\\Users\\PwC\\AppData\\Local\\Python\\pythoncore-3.14-64\\DLLs\\_uuid.pyd',
+   'EXTENSION'),
+  ('_zoneinfo.pyd',
+   'C:\\Users\\PwC\\AppData\\Local\\Python\\pythoncore-3.14-64\\DLLs\\_zoneinfo.pyd',
+   'EXTENSION'),
+  ('pydantic_core\\_pydantic_core.cp314-win_amd64.pyd',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\pydantic_core\\_pydantic_core.cp314-win_amd64.pyd',
+   'EXTENSION'),
+  ('_ctypes.pyd',
+   'C:\\Users\\PwC\\AppData\\Local\\Python\\pythoncore-3.14-64\\DLLs\\_ctypes.pyd',
+   'EXTENSION'),
+  ('_cffi_backend.cp314-win_amd64.pyd',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\_cffi_backend.cp314-win_amd64.pyd',
+   'EXTENSION'),
+  ('_sqlite3.pyd',
+   'C:\\Users\\PwC\\AppData\\Local\\Python\\pythoncore-3.14-64\\DLLs\\_sqlite3.pyd',
+   'EXTENSION'),
+  ('VCRUNTIME140.dll',
+   'C:\\Users\\PwC\\AppData\\Local\\Python\\pythoncore-3.14-64\\VCRUNTIME140.dll',
+   'BINARY'),
+  ('libcrypto-3.dll',
+   'C:\\Users\\PwC\\AppData\\Local\\Python\\pythoncore-3.14-64\\DLLs\\libcrypto-3.dll',
+   'BINARY'),
+  ('libssl-3.dll',
+   'C:\\Users\\PwC\\AppData\\Local\\Python\\pythoncore-3.14-64\\DLLs\\libssl-3.dll',
+   'BINARY'),
+  ('VCRUNTIME140_1.dll',
+   'C:\\Users\\PwC\\AppData\\Local\\Python\\pythoncore-3.14-64\\VCRUNTIME140_1.dll',
+   'BINARY'),
+  ('libffi-8.dll',
+   'C:\\Users\\PwC\\AppData\\Local\\Python\\pythoncore-3.14-64\\DLLs\\libffi-8.dll',
+   'BINARY'),
+  ('sqlite3.dll',
+   'C:\\Users\\PwC\\AppData\\Local\\Python\\pythoncore-3.14-64\\DLLs\\sqlite3.dll',
+   'BINARY'),
+  ('app_ui\\dist\\assets\\index-Cahvk0C_.css',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory Bionic\\Codebase UI '
+   'Updation\\app_ui\\dist\\assets\\index-Cahvk0C_.css',
+   'DATA'),
+  ('app_ui\\dist\\assets\\index-DN_RV3_s.js',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory Bionic\\Codebase UI '
+   'Updation\\app_ui\\dist\\assets\\index-DN_RV3_s.js',
+   'DATA'),
+  ('app_ui\\dist\\index.html',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory Bionic\\Codebase UI '
+   'Updation\\app_ui\\dist\\index.html',
+   'DATA'),
+  ('certifi\\cacert.pem',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\certifi\\cacert.pem',
+   'DATA'),
+  ('certifi\\py.typed',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\certifi\\py.typed',
+   'DATA'),
+  ('defaults\\Advisory Formats.xlsx',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory Bionic\\Codebase UI '
+   'Updation\\Advisory Formats.xlsx',
+   'DATA'),
+  ('defaults\\Detailed Advisory Report Format.docx',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory Bionic\\Codebase UI '
+   'Updation\\Detailed Advisory Report Format.docx',
+   'DATA'),
+  ('defaults\\Global Telecom List.xlsx',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory Bionic\\Codebase UI '
+   'Updation\\Global Telecom List.xlsx',
+   'DATA'),
+  ('defaults\\Team Mapping.xlsx',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory Bionic\\Codebase UI '
+   'Updation\\Team Mapping.xlsx',
+   'DATA'),
+  ('defaults\\Vendor List.xlsx',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory Bionic\\Codebase UI '
+   'Updation\\Vendor List.xlsx',
+   'DATA'),
+  ('defaults\\inventory.xlsx',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory Bionic\\Codebase UI '
+   'Updation\\inventory.xlsx',
+   'DATA'),
+  ('docx\\py.typed',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\docx\\py.typed',
+   'DATA'),
+  ('docx\\templates\\default-comments.xml',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\docx\\templates\\default-comments.xml',
+   'DATA'),
+  ('docx\\templates\\default-docx-template\\[Content_Types].xml',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\docx\\templates\\default-docx-template\\[Content_Types].xml',
+   'DATA'),
+  ('docx\\templates\\default-docx-template\\_rels\\.rels',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\docx\\templates\\default-docx-template\\_rels\\.rels',
+   'DATA'),
+  ('docx\\templates\\default-docx-template\\customXml\\_rels\\item1.xml.rels',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\docx\\templates\\default-docx-template\\customXml\\_rels\\item1.xml.rels',
+   'DATA'),
+  ('docx\\templates\\default-docx-template\\customXml\\item1.xml',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\docx\\templates\\default-docx-template\\customXml\\item1.xml',
+   'DATA'),
+  ('docx\\templates\\default-docx-template\\customXml\\itemProps1.xml',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\docx\\templates\\default-docx-template\\customXml\\itemProps1.xml',
+   'DATA'),
+  ('docx\\templates\\default-docx-template\\docProps\\app.xml',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\docx\\templates\\default-docx-template\\docProps\\app.xml',
+   'DATA'),
+  ('docx\\templates\\default-docx-template\\docProps\\core.xml',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\docx\\templates\\default-docx-template\\docProps\\core.xml',
+   'DATA'),
+  ('docx\\templates\\default-docx-template\\docProps\\thumbnail.jpeg',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\docx\\templates\\default-docx-template\\docProps\\thumbnail.jpeg',
+   'DATA'),
+  ('docx\\templates\\default-docx-template\\word\\_rels\\document.xml.rels',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\docx\\templates\\default-docx-template\\word\\_rels\\document.xml.rels',
+   'DATA'),
+  ('docx\\templates\\default-docx-template\\word\\document.xml',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\docx\\templates\\default-docx-template\\word\\document.xml',
+   'DATA'),
+  ('docx\\templates\\default-docx-template\\word\\fontTable.xml',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\docx\\templates\\default-docx-template\\word\\fontTable.xml',
+   'DATA'),
+  ('docx\\templates\\default-docx-template\\word\\numbering.xml',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\docx\\templates\\default-docx-template\\word\\numbering.xml',
+   'DATA'),
+  ('docx\\templates\\default-docx-template\\word\\settings.xml',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\docx\\templates\\default-docx-template\\word\\settings.xml',
+   'DATA'),
+  ('docx\\templates\\default-docx-template\\word\\styles.xml',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\docx\\templates\\default-docx-template\\word\\styles.xml',
+   'DATA'),
+  ('docx\\templates\\default-docx-template\\word\\stylesWithEffects.xml',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\docx\\templates\\default-docx-template\\word\\stylesWithEffects.xml',
+   'DATA'),
+  ('docx\\templates\\default-docx-template\\word\\theme\\theme1.xml',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\docx\\templates\\default-docx-template\\word\\theme\\theme1.xml',
+   'DATA'),
+  ('docx\\templates\\default-docx-template\\word\\webSettings.xml',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\docx\\templates\\default-docx-template\\word\\webSettings.xml',
+   'DATA'),
+  ('docx\\templates\\default-footer.xml',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\docx\\templates\\default-footer.xml',
+   'DATA'),
+  ('docx\\templates\\default-header.xml',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\docx\\templates\\default-header.xml',
+   'DATA'),
+  ('docx\\templates\\default-settings.xml',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\docx\\templates\\default-settings.xml',
+   'DATA'),
+  ('docx\\templates\\default-styles.xml',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\docx\\templates\\default-styles.xml',
+   'DATA'),
+  ('docx\\templates\\default.docx',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\docx\\templates\\default.docx',
+   'DATA'),
+  ('reportlab\\fonts\\00readme.txt',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\reportlab\\fonts\\00readme.txt',
+   'DATA'),
+  ('reportlab\\fonts\\DarkGarden-changelog.txt',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\reportlab\\fonts\\DarkGarden-changelog.txt',
+   'DATA'),
+  ('reportlab\\fonts\\DarkGarden-copying-gpl.txt',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\reportlab\\fonts\\DarkGarden-copying-gpl.txt',
+   'DATA'),
+  ('reportlab\\fonts\\DarkGarden-copying.txt',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\reportlab\\fonts\\DarkGarden-copying.txt',
+   'DATA'),
+  ('reportlab\\fonts\\DarkGarden-readme.txt',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\reportlab\\fonts\\DarkGarden-readme.txt',
+   'DATA'),
+  ('reportlab\\fonts\\DarkGarden.sfd',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\reportlab\\fonts\\DarkGarden.sfd',
+   'DATA'),
+  ('reportlab\\fonts\\DarkGardenMK.afm',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\reportlab\\fonts\\DarkGardenMK.afm',
+   'DATA'),
+  ('reportlab\\fonts\\DarkGardenMK.pfb',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\reportlab\\fonts\\DarkGardenMK.pfb',
+   'DATA'),
+  ('reportlab\\fonts\\Vera.ttf',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\reportlab\\fonts\\Vera.ttf',
+   'DATA'),
+  ('reportlab\\fonts\\VeraBI.ttf',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\reportlab\\fonts\\VeraBI.ttf',
+   'DATA'),
+  ('reportlab\\fonts\\VeraBd.ttf',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\reportlab\\fonts\\VeraBd.ttf',
+   'DATA'),
+  ('reportlab\\fonts\\VeraIt.ttf',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\reportlab\\fonts\\VeraIt.ttf',
+   'DATA'),
+  ('reportlab\\fonts\\_a______.afm',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\reportlab\\fonts\\_a______.afm',
+   'DATA'),
+  ('reportlab\\fonts\\_a______.pfb',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\reportlab\\fonts\\_a______.pfb',
+   'DATA'),
+  ('reportlab\\fonts\\_ab_____.afm',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\reportlab\\fonts\\_ab_____.afm',
+   'DATA'),
+  ('reportlab\\fonts\\_ab_____.pfb',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\reportlab\\fonts\\_ab_____.pfb',
+   'DATA'),
+  ('reportlab\\fonts\\_abi____.afm',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\reportlab\\fonts\\_abi____.afm',
+   'DATA'),
+  ('reportlab\\fonts\\_abi____.pfb',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\reportlab\\fonts\\_abi____.pfb',
+   'DATA'),
+  ('reportlab\\fonts\\_ai_____.afm',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\reportlab\\fonts\\_ai_____.afm',
+   'DATA'),
+  ('reportlab\\fonts\\_ai_____.pfb',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\reportlab\\fonts\\_ai_____.pfb',
+   'DATA'),
+  ('reportlab\\fonts\\_eb_____.afm',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\reportlab\\fonts\\_eb_____.afm',
+   'DATA'),
+  ('reportlab\\fonts\\_eb_____.pfb',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\reportlab\\fonts\\_eb_____.pfb',
+   'DATA'),
+  ('reportlab\\fonts\\_ebi____.afm',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\reportlab\\fonts\\_ebi____.afm',
+   'DATA'),
+  ('reportlab\\fonts\\_ebi____.pfb',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\reportlab\\fonts\\_ebi____.pfb',
+   'DATA'),
+  ('reportlab\\fonts\\_ei_____.afm',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\reportlab\\fonts\\_ei_____.afm',
+   'DATA'),
+  ('reportlab\\fonts\\_ei_____.pfb',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\reportlab\\fonts\\_ei_____.pfb',
+   'DATA'),
+  ('reportlab\\fonts\\_er_____.afm',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\reportlab\\fonts\\_er_____.afm',
+   'DATA'),
+  ('reportlab\\fonts\\_er_____.pfb',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\reportlab\\fonts\\_er_____.pfb',
+   'DATA'),
+  ('reportlab\\fonts\\bitstream-vera-license.txt',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\reportlab\\fonts\\bitstream-vera-license.txt',
+   'DATA'),
+  ('reportlab\\fonts\\callig15.afm',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\reportlab\\fonts\\callig15.afm',
+   'DATA'),
+  ('reportlab\\fonts\\callig15.pfb',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\reportlab\\fonts\\callig15.pfb',
+   'DATA'),
+  ('reportlab\\fonts\\cob_____.afm',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\reportlab\\fonts\\cob_____.afm',
+   'DATA'),
+  ('reportlab\\fonts\\cob_____.pfb',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\reportlab\\fonts\\cob_____.pfb',
+   'DATA'),
+  ('reportlab\\fonts\\cobo____.afm',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\reportlab\\fonts\\cobo____.afm',
+   'DATA'),
+  ('reportlab\\fonts\\cobo____.pfb',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\reportlab\\fonts\\cobo____.pfb',
+   'DATA'),
+  ('reportlab\\fonts\\com_____.afm',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\reportlab\\fonts\\com_____.afm',
+   'DATA'),
+  ('reportlab\\fonts\\com_____.pfb',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\reportlab\\fonts\\com_____.pfb',
+   'DATA'),
+  ('reportlab\\fonts\\coo_____.afm',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\reportlab\\fonts\\coo_____.afm',
+   'DATA'),
+  ('reportlab\\fonts\\coo_____.pfb',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\reportlab\\fonts\\coo_____.pfb',
+   'DATA'),
+  ('reportlab\\fonts\\hb-test.ttf',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\reportlab\\fonts\\hb-test.ttf',
+   'DATA'),
+  ('reportlab\\fonts\\sy______.afm',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\reportlab\\fonts\\sy______.afm',
+   'DATA'),
+  ('reportlab\\fonts\\sy______.pfb',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\reportlab\\fonts\\sy______.pfb',
+   'DATA'),
+  ('reportlab\\fonts\\zd______.afm',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\reportlab\\fonts\\zd______.afm',
+   'DATA'),
+  ('reportlab\\fonts\\zd______.pfb',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\reportlab\\fonts\\zd______.pfb',
+   'DATA'),
+  ('reportlab\\fonts\\zx______.afm',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\reportlab\\fonts\\zx______.afm',
+   'DATA'),
+  ('reportlab\\fonts\\zx______.pfb',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\reportlab\\fonts\\zx______.pfb',
+   'DATA'),
+  ('reportlab\\fonts\\zy______.afm',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\reportlab\\fonts\\zy______.afm',
+   'DATA'),
+  ('reportlab\\fonts\\zy______.pfb',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\reportlab\\fonts\\zy______.pfb',
+   'DATA'),
+  ('truststore\\py.typed',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\truststore\\py.typed',
+   'DATA'),
+  ('webview\\js\\api.js',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\webview\\js\\api.js',
+   'DATA'),
+  ('webview\\js\\customize.js',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\webview\\js\\customize.js',
+   'DATA'),
+  ('webview\\js\\finish.js',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\webview\\js\\finish.js',
+   'DATA'),
+  ('webview\\js\\lib\\dom_json.js',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\webview\\js\\lib\\dom_json.js',
+   'DATA'),
+  ('webview\\js\\lib\\polyfill.js',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\webview\\js\\lib\\polyfill.js',
+   'DATA'),
+  ('webview\\js\\state.js',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\webview\\js\\state.js',
+   'DATA'),
+  ('webview\\lib\\pywebview-android.jar',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\webview\\lib\\pywebview-android.jar',
+   'DATA'),
+  ('webview\\py.typed',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\webview\\py.typed',
+   'DATA'),
+  ('lxml\\isoschematron\\resources\\xsl\\XSD2Schtrn.xsl',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\lxml\\isoschematron\\resources\\xsl\\XSD2Schtrn.xsl',
+   'DATA'),
+  ('lxml\\isoschematron\\resources\\xsl\\iso-schematron-xslt1\\iso_dsdl_include.xsl',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\lxml\\isoschematron\\resources\\xsl\\iso-schematron-xslt1\\iso_dsdl_include.xsl',
+   'DATA'),
+  ('lxml\\isoschematron\\resources\\rng\\iso-schematron.rng',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\lxml\\isoschematron\\resources\\rng\\iso-schematron.rng',
+   'DATA'),
+  ('lxml\\isoschematron\\resources\\xsl\\iso-schematron-xslt1\\iso_schematron_skeleton_for_xslt1.xsl',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\lxml\\isoschematron\\resources\\xsl\\iso-schematron-xslt1\\iso_schematron_skeleton_for_xslt1.xsl',
+   'DATA'),
+  ('lxml\\isoschematron\\resources\\xsl\\RNG2Schtrn.xsl',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\lxml\\isoschematron\\resources\\xsl\\RNG2Schtrn.xsl',
+   'DATA'),
+  ('lxml\\isoschematron\\resources\\xsl\\iso-schematron-xslt1\\readme.txt',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\lxml\\isoschematron\\resources\\xsl\\iso-schematron-xslt1\\readme.txt',
+   'DATA'),
+  ('lxml\\isoschematron\\resources\\xsl\\iso-schematron-xslt1\\iso_svrl_for_xslt1.xsl',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\lxml\\isoschematron\\resources\\xsl\\iso-schematron-xslt1\\iso_svrl_for_xslt1.xsl',
+   'DATA'),
+  ('lxml\\isoschematron\\resources\\xsl\\iso-schematron-xslt1\\iso_abstract_expand.xsl',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\lxml\\isoschematron\\resources\\xsl\\iso-schematron-xslt1\\iso_abstract_expand.xsl',
+   'DATA'),
+  ('lxml\\isoschematron\\resources\\xsl\\iso-schematron-xslt1\\iso_schematron_message.xsl',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\lxml\\isoschematron\\resources\\xsl\\iso-schematron-xslt1\\iso_schematron_message.xsl',
+   'DATA'),
+  ('setuptools\\_vendor\\jaraco\\text\\Lorem ipsum.txt',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\setuptools\\_vendor\\jaraco\\text\\Lorem '
+   'ipsum.txt',
+   'DATA'),
+  ('opentelemetry_api-1.45.3.dist-info\\WHEEL',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\opentelemetry_api-1.45.3.dist-info\\WHEEL',
+   'DATA'),
+  ('opentelemetry_api-1.45.3.dist-info\\INSTALLER',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\opentelemetry_api-1.45.3.dist-info\\INSTALLER',
+   'DATA'),
+  ('opentelemetry_api-1.45.3.dist-info\\METADATA',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\opentelemetry_api-1.45.3.dist-info\\METADATA',
+   'DATA'),
+  ('opentelemetry_api-1.45.3.dist-info\\entry_points.txt',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\opentelemetry_api-1.45.3.dist-info\\entry_points.txt',
+   'DATA'),
+  ('opentelemetry_api-1.45.3.dist-info\\licenses\\LICENSE',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\opentelemetry_api-1.45.3.dist-info\\licenses\\LICENSE',
+   'DATA'),
+  ('opentelemetry_api-1.45.3.dist-info\\RECORD',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\opentelemetry_api-1.45.3.dist-info\\RECORD',
+   'DATA'),
+  ('pythonnet\\runtime\\Python.Runtime.xml',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\pythonnet\\runtime\\Python.Runtime.xml',
+   'DATA'),
+  ('pythonnet\\runtime\\Python.Runtime.deps.json',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\pythonnet\\runtime\\Python.Runtime.deps.json',
+   'DATA'),
+  ('setuptools\\_vendor\\importlib_metadata-8.7.1.dist-info\\INSTALLER',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\setuptools\\_vendor\\importlib_metadata-8.7.1.dist-info\\INSTALLER',
+   'DATA'),
+  ('setuptools\\_vendor\\importlib_metadata-8.7.1.dist-info\\WHEEL',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\setuptools\\_vendor\\importlib_metadata-8.7.1.dist-info\\WHEEL',
+   'DATA'),
+  ('setuptools\\_vendor\\importlib_metadata-8.7.1.dist-info\\licenses\\LICENSE',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\setuptools\\_vendor\\importlib_metadata-8.7.1.dist-info\\licenses\\LICENSE',
+   'DATA'),
+  ('setuptools\\_vendor\\importlib_metadata-8.7.1.dist-info\\METADATA',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\setuptools\\_vendor\\importlib_metadata-8.7.1.dist-info\\METADATA',
+   'DATA'),
+  ('setuptools\\_vendor\\importlib_metadata-8.7.1.dist-info\\top_level.txt',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\setuptools\\_vendor\\importlib_metadata-8.7.1.dist-info\\top_level.txt',
+   'DATA'),
+  ('setuptools\\_vendor\\importlib_metadata-8.7.1.dist-info\\RECORD',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\setuptools\\_vendor\\importlib_metadata-8.7.1.dist-info\\RECORD',
+   'DATA'),
+  ('setuptools\\_vendor\\importlib_metadata-8.7.1.dist-info\\REQUESTED',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\setuptools\\_vendor\\importlib_metadata-8.7.1.dist-info\\REQUESTED',
+   'DATA'),
+  ('keyring-25.7.0.dist-info\\top_level.txt',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\keyring-25.7.0.dist-info\\top_level.txt',
+   'DATA'),
+  ('keyring-25.7.0.dist-info\\WHEEL',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\keyring-25.7.0.dist-info\\WHEEL',
+   'DATA'),
+  ('keyring-25.7.0.dist-info\\REQUESTED',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\keyring-25.7.0.dist-info\\REQUESTED',
+   'DATA'),
+  ('keyring-25.7.0.dist-info\\INSTALLER',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\keyring-25.7.0.dist-info\\INSTALLER',
+   'DATA'),
+  ('keyring-25.7.0.dist-info\\licenses\\LICENSE',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\keyring-25.7.0.dist-info\\licenses\\LICENSE',
+   'DATA'),
+  ('keyring-25.7.0.dist-info\\entry_points.txt',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\keyring-25.7.0.dist-info\\entry_points.txt',
+   'DATA'),
+  ('keyring-25.7.0.dist-info\\RECORD',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\keyring-25.7.0.dist-info\\RECORD',
+   'DATA'),
+  ('keyring-25.7.0.dist-info\\METADATA',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\keyring-25.7.0.dist-info\\METADATA',
+   'DATA'),
+  ('pydantic-2.14.4.dist-info\\METADATA',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\pydantic-2.14.4.dist-info\\METADATA',
+   'DATA'),
+  ('click-8.5.1.dist-info\\WHEEL',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\click-8.5.1.dist-info\\WHEEL',
+   'DATA'),
+  ('click-8.5.1.dist-info\\RECORD',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\click-8.5.1.dist-info\\RECORD',
+   'DATA'),
+  ('pydantic-2.14.4.dist-info\\INSTALLER',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\pydantic-2.14.4.dist-info\\INSTALLER',
+   'DATA'),
+  ('click-8.5.1.dist-info\\METADATA',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\click-8.5.1.dist-info\\METADATA',
+   'DATA'),
+  ('pydantic-2.14.4.dist-info\\WHEEL',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\pydantic-2.14.4.dist-info\\WHEEL',
+   'DATA'),
+  ('click-8.5.1.dist-info\\INSTALLER',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\click-8.5.1.dist-info\\INSTALLER',
+   'DATA'),
+  ('pydantic-2.14.4.dist-info\\RECORD',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\pydantic-2.14.4.dist-info\\RECORD',
+   'DATA'),
+  ('pydantic-2.14.4.dist-info\\licenses\\LICENSE',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\pydantic-2.14.4.dist-info\\licenses\\LICENSE',
+   'DATA'),
+  ('click-8.5.1.dist-info\\licenses\\LICENSE.txt',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory '
+   'Bionic\\Codebase\\.venv\\Lib\\site-packages\\click-8.5.1.dist-info\\licenses\\LICENSE.txt',
+   'DATA'),
+  ('base_library.zip',
+   'C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory Bionic\\Codebase UI '
+   'Updation\\build\\pyinstaller_work\\cti_advisory_studio\\base_library.zip',
+   'DATA')],
+ 'python314.dll',
+ False,
+ False,
+ False,
+ [],
+ None,
+ None,
+ None)

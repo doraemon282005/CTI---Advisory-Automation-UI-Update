@@ -132,15 +132,28 @@ def _pick_free_port() -> int:
 
 
 def _wait_for_health(port: int, timeout_seconds: float = 20.0) -> bool:
-    url = "http://127.0.0.1:%d/api/health" % port
+    import http.client
+
+    port_num = int(port)
+    if not (1 <= port_num <= 65535):
+        raise ValueError("Invalid healthcheck port: %r" % (port,))
     deadline = time.monotonic() + timeout_seconds
     while time.monotonic() < deadline:
+        conn = None
         try:
-            with urllib.request.urlopen(url, timeout=1.5) as resp:
-                if resp.status == 200:
-                    return True
-        except (urllib.error.URLError, OSError):
+            conn = http.client.HTTPConnection("127.0.0.1", port_num, timeout=1.5)
+            conn.request("GET", "/api/health")
+            resp = conn.getresponse()
+            if resp.status == 200:
+                return True
+        except (http.client.HTTPException, OSError):
             time.sleep(0.15)
+        finally:
+            if conn is not None:
+                try:
+                    conn.close()
+                except OSError:
+                    pass
     return False
 
 

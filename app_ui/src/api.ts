@@ -45,6 +45,11 @@ export function setSessionToken(token: string | null): void {
   }
 }
 
+function getCsrfToken(): string {
+  const m = document.cookie.match(/(?:^|;\s*)cti_csrf=([^;]+)/);
+  return m ? decodeURIComponent(m[1]) : "";
+}
+
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers || {});
   const token = getAppToken();
@@ -55,25 +60,35 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   if (session) {
     headers.set("Authorization", `Bearer ${session}`);
   }
+  const method = String(init.method || "GET").toUpperCase();
+  if (["POST", "PUT", "PATCH", "DELETE"].includes(method)) {
+    const csrf = getCsrfToken();
+    if (csrf) {
+      headers.set("X-CSRF-Token", csrf);
+    }
+  }
   if (!(init.body instanceof FormData) && init.body && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
   }
-  const resp = await fetch(path, { ...init, headers });
+  const resp = await fetch(path, { credentials: "same-origin", ...init, headers });
   if (!resp.ok) {
     let msg = `HTTP ${resp.status}`;
-    try {
-      const payload = await resp.json();
-      if (typeof payload.detail === "string") {
-        msg = payload.detail;
-      } else if (payload.detail?.message) {
-        msg = payload.detail.message;
-      } else if (payload.message) {
-        msg = payload.message;
-      } else {
-        msg = JSON.stringify(payload.detail || payload);
+    const raw = await resp.text();
+    if (raw) {
+      try {
+        const payload = JSON.parse(raw);
+        if (typeof payload.detail === "string") {
+          msg = payload.detail;
+        } else if (payload.detail?.message) {
+          msg = payload.detail.message;
+        } else if (payload.message) {
+          msg = payload.message;
+        } else {
+          msg = JSON.stringify(payload.detail || payload);
+        }
+      } catch {
+        msg = raw.slice(0, 300);
       }
-    } catch {
-      msg = (await resp.text()) || msg;
     }
     const err = new Error(msg) as Error & { status?: number };
     err.status = resp.status;
@@ -95,6 +110,13 @@ export const api = {
   logout: async () => {
     try {
       await request<{ ok: boolean }>("/api/auth/logout", { method: "POST" });
+    } finally {
+      setSessionToken(null);
+    }
+  },
+  logoutAll: async () => {
+    try {
+      await request<{ ok: boolean }>("/api/auth/logout-all", { method: "POST" });
     } finally {
       setSessionToken(null);
     }
@@ -294,14 +316,8 @@ export function subscribeToJobEvents(handlers: {
   onLog: (entry: JobLogEntry) => void;
   onTerminal: (state: Partial<JobState>) => void;
 }): () => void {
-  const params = new URLSearchParams();
-  const token = getAppToken();
-  const session = getSessionToken();
-  if (token) params.set("token", token);
-  if (session) params.set("session", session);
-  const q = params.toString();
-  const url = `/api/jobs/events${q ? `?${q}` : ""}`;
-  const es = new EventSource(url);
+  // Rely on HttpOnly session cookies instead of leaking tokens in URL query strings.
+  const es = new EventSource("/api/jobs/events", { withCredentials: true });
 
   es.addEventListener("snapshot", (ev) => {
     handlers.onSnapshot(JSON.parse((ev as MessageEvent).data));

@@ -17,6 +17,7 @@ import json
 import logging
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -66,6 +67,8 @@ from .net import configure_tls
 from .org_manager import acquire_org_write_lock
 from .pdf_exporter import PDFExporter
 from .relevance_model import RelevanceModel, normalize_decision
+from .continuous_learner import ContinuousLearner
+from .ai_gateway import enforce_severity_guardrail
 from .team_router import TeamRouter
 from .template_builder import ensure_templates
 from .tenable_client import TenableClient
@@ -138,8 +141,11 @@ def compute_content_hash(record: Dict) -> str:
 def _excel_is_running() -> bool:
     if not sys.platform.startswith("win"):
         return False
+    tasklist_exe = shutil.which("tasklist") or os.path.join(
+        os.environ.get("WINDIR", r"C:\Windows"), "System32", "tasklist.exe"
+    )
     try:
-        out = subprocess.run(["tasklist", "/FI", "IMAGENAME eq EXCEL.EXE", "/NH"], capture_output=True, text=True, timeout=10)
+        out = subprocess.run([tasklist_exe, "/FI", "IMAGENAME eq EXCEL.EXE", "/NH"], capture_output=True, text=True, timeout=10)
         return "excel.exe" in (out.stdout or "").lower()
     except (OSError, subprocess.SubprocessError):
         return True  # unknown -> let the PowerShell probe decide
@@ -158,8 +164,11 @@ def _close_excel_workbook_if_open(path) -> bool:
         "}\n" % target
     )
     encoded = base64.b64encode(script.encode("utf-16-le")).decode("ascii")
+    powershell_exe = shutil.which("powershell") or os.path.join(
+        os.environ.get("WINDIR", r"C:\Windows"), "System32", "WindowsPowerShell", "v1.0", "powershell.exe"
+    )
     try:
-        result = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded],
+        result = subprocess.run([powershell_exe, "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded],
                                 capture_output=True, text=True, timeout=30)
         closed = "closed" in (result.stdout or "")
         if closed:
@@ -307,6 +316,11 @@ class AdvisoryPipeline:
             tenable_client=self.tenable, intel_fetcher=self.intel_fetcher,
             nvd_cache_path=data_dir / "nvd_cve_cache.json", offline=offline,
             report_tab_templates=cfg.get("report_tab_templates", default={}) or {})
+        self.continuous_learner = ContinuousLearner(
+            data_dir / "continuous_learning.json",
+            sync_db=self.sync_db,
+            org_id=self._org_id(),
+        )
         self._report_generator = report_generator
         self._team_router = team_router
         self._pdf_exporter = pdf_exporter
@@ -835,6 +849,15 @@ class AdvisoryPipeline:
             else:
                 r["delivery_status"] = "UPDATE"
             try:
+                self.continuous_learner.apply_learned_predictions(r)
+            except Exception as exc:
+                logger.debug("Continuous learner prediction skipped: %s", exc)
+            # Deterministic post-LLM guardrail: prevent prompt injection from downgrading critical exploits
+            src_text = " ".join(str(r.get(k) or "") for k in ("advisory_heading", "impact_summary", "title"))
+            guarded_sev = enforce_severity_guardrail(src_text, r.get("severity") or "", r.get("cvss_score"))
+            if guarded_sev != str(r.get("severity") or "").strip().upper():
+                r["severity"] = guarded_sev
+            try:
                 self.team_router.route_record(r, content_hash=r["content_hash"])
             except Exception as exc:
                 logger.debug("Team routing skipped: %s", exc)
@@ -850,6 +873,8 @@ class AdvisoryPipeline:
             rows.extend(self.exporter.read_all(path))
         seen = {r.get("advisory_id") for r in rows}
         rows.extend(r for r in extra if r.get("advisory_id") not in seen)
+        if getattr(self, "continuous_learner", None) is not None:
+            rows.extend(self.continuous_learner.relevance_feedback)
         return RelevanceModel().fit(rows)
 
     # -- outputs -------------------------------------------------------------------------
@@ -1693,6 +1718,7 @@ class AdvisoryPipeline:
                     patch = update_map.get(str(r.get("advisory_id") or "")) or update_map.get(str(r.get("article_id") or ""))
                     if not patch:
                         continue
+                    before = dict(r)
                     expected_ver = patch.get("version")
                     patch = validate_advisory_patch(patch)
                     if "review_decision" in patch and patch["review_decision"] is not None:
@@ -1736,6 +1762,10 @@ class AdvisoryPipeline:
                         )
                     r["updated_by"] = actor
                     r["updated_at"] = datetime.now().isoformat(timespec="seconds")
+                    try:
+                        self.continuous_learner.learn_from_edit(before, r, actor=actor)
+                    except Exception as exc:
+                        logger.debug("Continuous learner update skipped: %s", exc)
                     modified = True
                     updated_count += 1
                 if modified:

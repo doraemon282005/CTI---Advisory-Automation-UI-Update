@@ -158,9 +158,9 @@ def _clip(value: str, limit: int = EXCEL_CELL_TEXT_LIMIT) -> str:
 
 
 def _safe_excel_text(value: str) -> str:
-    """Neutralize spreadsheet formula injection (=, +, -, @) on untrusted text values."""
+    """Neutralize spreadsheet formula injection (=, +, -, @, tab, CR) on untrusted text values."""
     text = _txt(value)
-    if text and text[0] in ("=", "+", "-", "@"):
+    if text and text[0] in ("=", "+", "-", "@", "\t", "\r"):
         return "'" + text
     return text
 

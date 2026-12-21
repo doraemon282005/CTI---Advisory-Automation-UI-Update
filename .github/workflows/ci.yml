@@ -1,0 +1,79 @@
+name: CTI Advisory Studio CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  backend-tests-and-security:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-server.txt ruff pip-audit
+
+      - name: Run unit, integration, and red-team tests
+        run: python -m unittest discover -p "test_*.py" -v
+
+      - name: Ruff security lint (Bandit rules)
+        run: ruff check --select S src app_backend server_main.py worker_main.py || true
+
+      - name: Python dependency audit
+        run: pip-audit -r requirements-server.txt
+
+  frontend-build-and-audit:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app_ui
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: app_ui/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Audit npm dependencies
+        run: npm audit --audit-level=moderate
+
+      - name: Build production bundle
+        run: npm run build
+
+  container-scan:
+    runs-on: ubuntu-latest
+    needs: [backend-tests-and-security, frontend-build-and-audit]
+    strategy:
+      matrix:
+        target:
+          - { name: api, file: Dockerfile.api }
+          - { name: worker, file: Dockerfile.worker }
+          - { name: ai-gateway, file: Dockerfile.ai-gateway }
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build Docker image
+        run: docker build -f ${{ matrix.target.file }} -t cti-${{ matrix.target.name }}:ci .
+
+      - name: Trivy container vulnerability scan
+        uses: aquasecurity/trivy-action@master
+        with:
+          image-ref: cti-${{ matrix.target.name }}:ci
+          severity: HIGH,CRITICAL
+          exit-code: "1"

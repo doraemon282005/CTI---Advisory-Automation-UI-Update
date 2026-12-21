@@ -203,7 +203,7 @@ def _py_simhash(text: str, bits: int = 64) -> int:
         return 0
     vector = [0] * bits
     for sh in shingles:
-        h = int(hashlib.md5(sh.encode("utf-8")).hexdigest()[:16], 16)
+        h = int(hashlib.md5(sh.encode("utf-8"), usedforsecurity=False).hexdigest()[:16], 16)
         for i in range(bits):
             vector[i] += 1 if (h >> i) & 1 else -1
     out = 0

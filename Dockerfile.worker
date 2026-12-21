@@ -12,8 +12,14 @@ RUN pip install --no-cache-dir -r requirements-server.txt
 COPY src ./src
 COPY app_backend ./app_backend
 COPY worker_main.py server_main.py main.py config.example.json ./
-COPY *.xlsx *.docx ./
-COPY data ./data
 
-RUN mkdir -p /app/shared_data
+RUN mkdir -p /app/shared_data /app/data \
+    && useradd --create-home --uid 10001 appuser \
+    && chown -R appuser:appuser /app
+
+USER appuser
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+    CMD python -c "import os, sys; sys.exit(0 if any('worker_main.py' in open(f'/proc/{p}/cmdline').read() for p in os.listdir('/proc') if p.isdigit()) else 1)"
+
 CMD ["python", "worker_main.py", "--daily-hour", "5", "--poll-seconds", "60"]

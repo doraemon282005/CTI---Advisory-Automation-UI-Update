@@ -1,14 +1,20 @@
 """FastAPI desktop backend adapter delegating to api.py and services.py."""
 from __future__ import annotations
 
+import hmac
 import json
 import logging
+import os
+import threading
+import time
+import uuid
+from collections import defaultdict, deque
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Deque, Dict, List, Optional
 
-from fastapi import Depends, FastAPI, File, Header, HTTPException, Query, Request, UploadFile
+from fastapi import Depends, FastAPI, File, Header, HTTPException, Query, Request, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, StreamingResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -135,6 +141,33 @@ class TestConnectionRequest(BaseModel):
 # ---------------------------------------------------------------------------
 # FastAPI factory
 # ---------------------------------------------------------------------------
+class _SlidingWindowRateLimiter:
+    """In-app per-IP rate limiter (defense-in-depth behind Nginx limit_req)."""
+
+    def __init__(self, max_requests: int = 15, window_seconds: int = 300):
+        self.max_requests = max(1, int(max_requests))
+        self.window_seconds = max(1, int(window_seconds))
+        self._lock = threading.Lock()
+        self._hits: Dict[str, Deque[float]] = defaultdict(deque)
+
+    def allow(self, key: str) -> bool:
+        now = time.monotonic()
+        cutoff = now - self.window_seconds
+        with self._lock:
+            dq = self._hits[key]
+            while dq and dq[0] < cutoff:
+                dq.popleft()
+            if len(dq) >= self.max_requests:
+                return False
+            dq.append(now)
+            # Opportunistic cleanup so memory stays bounded under distributed spraying
+            if len(self._hits) > 5000:
+                stale = [k for k, v in self._hits.items() if not v or v[-1] < cutoff]
+                for k in stale:
+                    self._hits.pop(k, None)
+            return True
+
+
 def create_app(
     workspace_dir: Optional[Path] = None,
     defaults_dir: Optional[Path] = None,
@@ -166,8 +199,59 @@ def create_app(
         allow_origins=["http://127.0.0.1", "http://localhost"],
         allow_origin_regex=r"^https?://(127\.0\.0\.1|localhost)(:\d+)?$",
         allow_credentials=True,
-        allow_methods=["*"],
+        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
         allow_headers=["*"],
+    )
+
+    @app.middleware("http")
+    async def security_headers_middleware(request: Request, call_next):
+        req_id = (request.headers.get("x-request-id") or "").strip()[:64] or uuid.uuid4().hex
+        started = time.perf_counter()
+        # CSRF protection for cookie-authenticated state-changing requests
+        if request.method in ("POST", "PUT", "PATCH", "DELETE") and request.url.path.startswith("/api/"):
+            exempt = request.url.path in ("/api/auth/login",)
+            has_bearer = (request.headers.get("authorization") or "").lower().startswith("bearer ")
+            has_session_cookie = bool(request.cookies.get("cti_session"))
+            if not exempt and has_session_cookie and not has_bearer:
+                csrf_cookie = request.cookies.get("cti_csrf", "")
+                csrf_header = request.headers.get("x-csrf-token", "")
+                if not csrf_cookie or not csrf_header or not hmac.compare_digest(csrf_cookie, csrf_header):
+                    return JSONResponse(
+                        status_code=403,
+                        headers={"X-Request-ID": req_id},
+                        content={"code": "csrf_failed", "message": "Missing or invalid CSRF token", "detail": "Missing or invalid CSRF token"},
+                    )
+        response = await call_next(request)
+        duration_ms = round((time.perf_counter() - started) * 1000.0, 2)
+        response.headers.setdefault("X-Request-ID", req_id)
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault("Referrer-Policy", "no-referrer")
+        response.headers.setdefault("Permissions-Policy", "geolocation=(), microphone=(), camera=()")
+        response.headers.setdefault("Cross-Origin-Opener-Policy", "same-origin")
+        response.headers.setdefault("Cross-Origin-Resource-Policy", "same-origin")
+        response.headers.setdefault(
+            "Content-Security-Policy",
+            "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
+            "img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; "
+            "frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
+        )
+        if request.url.path.startswith("/api/"):
+            response.headers.setdefault("Cache-Control", "no-store")
+        if os.environ.get("CTI_LOG_FORMAT", "").strip().lower() == "json":
+            logger.info(json.dumps({
+                "event": "http_request",
+                "request_id": req_id,
+                "method": request.method,
+                "path": request.url.path,
+                "status": response.status_code,
+                "duration_ms": duration_ms,
+            }))
+        return response
+
+    login_limiter = _SlidingWindowRateLimiter(
+        max_requests=int(os.environ.get("CTI_LOGIN_RATE_LIMIT", "15")),
+        window_seconds=int(os.environ.get("CTI_LOGIN_RATE_WINDOW", "300")),
     )
 
     @app.exception_handler(ApiError)
@@ -179,6 +263,7 @@ def create_app(
         return JSONResponse(status_code=exc.status_code, content=payload)
 
     def current_actor(
+        request: Request,
         x_app_token: Optional[str] = Header(default=None, alias="X-App-Token"),
         x_org_id: Optional[str] = Header(default=None, alias="X-Org-Id"),
         authorization: Optional[str] = Header(default=None, alias="Authorization"),
@@ -193,6 +278,9 @@ def create_app(
             hdrs["X-Org-Id"] = x_org_id
         if authorization:
             hdrs["Authorization"] = authorization
+        raw_cookie = request.headers.get("cookie")
+        if raw_cookie:
+            hdrs["Cookie"] = raw_cookie
         qry: Dict[str, str] = {}
         if token:
             qry["token"] = token
@@ -202,11 +290,33 @@ def create_app(
             qry["org_id"] = org_id
         return authenticate_request(service, hdrs, qry)
 
+    def _is_secure_request(request: Request) -> bool:
+        import os
+
+        if os.environ.get("CTI_COOKIE_SECURE", "").strip().lower() in ("1", "true", "yes"):
+            return True
+        proto = (request.headers.get("x-forwarded-proto") or request.url.scheme or "").lower()
+        return proto == "https"
+
+    def _extract_session_token(request: Request, authorization: Optional[str], session: Optional[str]) -> str:
+        if authorization and authorization.lower().startswith("bearer "):
+            return authorization[7:].strip()
+        cookie_tok = request.cookies.get("cti_session", "")
+        if cookie_tok:
+            return cookie_tok
+        allow_query = os.environ.get("CTI_ALLOW_QUERY_TOKENS", "").strip().lower() in ("1", "true", "yes")
+        return (session or "") if allow_query else ""
+
     def require_app_token_only(
+        request: Request,
         x_app_token: Optional[str] = Header(default=None, alias="X-App-Token"),
         token: Optional[str] = Query(default=None),
     ) -> None:
-        if state.app_token and (x_app_token or token) != state.app_token:
+        if not state.app_token:
+            return
+        allow_query = os.environ.get("CTI_ALLOW_QUERY_TOKENS", "").strip().lower() in ("1", "true", "yes")
+        candidate = x_app_token or request.cookies.get("cti_app_token") or (token if allow_query else None)
+        if candidate != state.app_token:
             raise HTTPException(status_code=401, detail="Invalid or missing X-App-Token")
 
     # -- Health & Auth ------------------------------------------------------
@@ -226,25 +336,90 @@ def create_app(
         }
 
     @app.post("/api/auth/login", dependencies=[Depends(require_app_token_only)])
-    def login(body: LoginRequest) -> Dict[str, Any]:
-        return service.login(body.username, body.password)
+    def login(body: LoginRequest, request: Request, response: Response) -> Dict[str, Any]:
+        client_ip = (
+            (request.headers.get("x-real-ip") or "").strip()
+            or (request.headers.get("x-forwarded-for") or "").split(",")[0].strip()
+            or (request.client.host if request.client else "unknown")
+        )
+        if not login_limiter.allow(client_ip):
+            raise HTTPException(
+                status_code=429,
+                detail="Too many login attempts from this IP. Please try again later.",
+                headers={"Retry-After": str(login_limiter.window_seconds)},
+            )
+        data = service.login(body.username, body.password)
+        secure = _is_secure_request(request)
+        if data.get("token"):
+            response.set_cookie(
+                key="cti_session",
+                value=str(data["token"]),
+                httponly=True,
+                secure=secure,
+                samesite="lax",
+                path="/",
+                max_age=12 * 3600,
+            )
+        if data.get("csrf_token"):
+            response.set_cookie(
+                key="cti_csrf",
+                value=str(data["csrf_token"]),
+                httponly=False,  # readable by same-origin SPA for double-submit X-CSRF-Token header
+                secure=secure,
+                samesite="lax",
+                path="/",
+                max_age=12 * 3600,
+            )
+        if state.app_token:
+            response.set_cookie(
+                key="cti_app_token",
+                value=state.app_token,
+                httponly=True,
+                secure=secure,
+                samesite="lax",
+                path="/",
+                max_age=12 * 3600,
+            )
+        return data
 
     @app.post("/api/auth/logout")
     def logout(
+        request: Request,
+        response: Response,
         actor: Dict[str, Any] = Depends(current_actor),
         authorization: Optional[str] = Header(default=None, alias="Authorization"),
         session: Optional[str] = Query(default=None),
     ) -> Dict[str, Any]:
-        tok = authorization[7:].strip() if authorization and authorization.lower().startswith("bearer ") else (session or "")
+        tok = _extract_session_token(request, authorization, session)
+        response.delete_cookie(key="cti_session", path="/")
+        response.delete_cookie(key="cti_csrf", path="/")
+        response.delete_cookie(key="cti_app_token", path="/")
         return service.logout(tok, actor)
+
+    @app.post("/api/auth/logout-all")
+    def logout_all(
+        response: Response,
+        actor: Dict[str, Any] = Depends(current_actor),
+    ) -> Dict[str, Any]:
+        response.delete_cookie(key="cti_session", path="/")
+        response.delete_cookie(key="cti_csrf", path="/")
+        response.delete_cookie(key="cti_app_token", path="/")
+        return service.logout_all(actor)
 
     @app.get("/api/auth/me")
     def auth_me(actor: Dict[str, Any] = Depends(current_actor)) -> Dict[str, Any]:
         return {"user": actor}
 
     @app.post("/api/auth/change-password")
-    def change_password(body: ChangePasswordRequest, actor: Dict[str, Any] = Depends(current_actor)) -> Dict[str, Any]:
-        return service.change_password(actor, body.current_password, body.new_password)
+    def change_password(
+        body: ChangePasswordRequest,
+        request: Request,
+        actor: Dict[str, Any] = Depends(current_actor),
+        authorization: Optional[str] = Header(default=None, alias="Authorization"),
+        session: Optional[str] = Query(default=None),
+    ) -> Dict[str, Any]:
+        tok = _extract_session_token(request, authorization, session)
+        return service.change_password(actor, body.current_password, body.new_password, keep_token=tok)
 
     # -- Organizations ------------------------------------------------------
     @app.get("/api/orgs")
@@ -258,11 +433,12 @@ def create_app(
     @app.post("/api/orgs/select")
     def select_org(
         body: SelectOrgRequest,
+        request: Request,
         actor: Dict[str, Any] = Depends(current_actor),
         authorization: Optional[str] = Header(default=None, alias="Authorization"),
         session: Optional[str] = Query(default=None),
     ) -> Dict[str, Any]:
-        tok = authorization[7:].strip() if authorization and authorization.lower().startswith("bearer ") else (session or "")
+        tok = _extract_session_token(request, authorization, session)
         return service.select_org(actor, tok, body.org_id)
 
     # -- Users & Audit (Admin) ----------------------------------------------
@@ -305,7 +481,18 @@ def create_app(
 
     @app.post("/api/files/upload/{file_key}")
     async def upload_file(file_key: str, file: UploadFile = File(...), actor: Dict[str, Any] = Depends(current_actor)) -> Dict[str, Any]:
-        content = await file.read()
+        max_bytes = 50 * 1024 * 1024
+        chunks: List[bytes] = []
+        total = 0
+        while True:
+            chunk = await file.read(1024 * 1024)
+            if not chunk:
+                break
+            total += len(chunk)
+            if total > max_bytes:
+                raise HTTPException(status_code=413, detail="Uploaded file exceeds 50 MB limit")
+            chunks.append(chunk)
+        content = b"".join(chunks)
         return service.upload_file(actor, file_key, content, file.filename)
 
     @app.post("/api/files/reset-default/{file_key}")
@@ -333,6 +520,55 @@ def create_app(
     @app.get("/api/diagnostics")
     def diagnostics(network: bool = Query(default=False), actor: Dict[str, Any] = Depends(current_actor)) -> Dict[str, Any]:
         return service.run_diagnostics(actor, check_network=network)
+
+    @app.get("/api/learning/status")
+    def learning_status(actor: Dict[str, Any] = Depends(current_actor)) -> Dict[str, Any]:
+        return service.get_learning_status(actor)
+
+    @app.post("/api/learning/reset")
+    def learning_reset(actor: Dict[str, Any] = Depends(current_actor)) -> Dict[str, Any]:
+        return service.reset_learning_state(actor)
+
+    @app.get("/api/auth/providers")
+    def auth_providers() -> Dict[str, Any]:
+        from src.sso_oidc import OIDCConfig
+
+        oidc = OIDCConfig.from_env()
+        return {"local": True, "oidc_enabled": oidc.enabled}
+
+    @app.get("/api/metrics")
+    def metrics(
+        request: Request,
+        x_metrics_token: Optional[str] = Header(default=None, alias="X-Metrics-Token"),
+    ):
+        expected = os.environ.get("CTI_METRICS_TOKEN", "").strip()
+        authorized = False
+        if expected and x_metrics_token and hmac.compare_digest(x_metrics_token, expected):
+            authorized = True
+        else:
+            try:
+                actor = current_actor(
+                    request=request,
+                    x_app_token=request.headers.get("x-app-token"),
+                    x_org_id=request.headers.get("x-org-id"),
+                    authorization=request.headers.get("authorization"),
+                    token=None,
+                    session=None,
+                    org_id=None,
+                )
+                authorized = actor.get("role") == "admin"
+            except ApiError:
+                authorized = False
+        if not authorized:
+            raise HTTPException(status_code=403, detail="Admin session or valid X-Metrics-Token required")
+        snap = state.sync_db.get_metrics_snapshot()
+        lines = [
+            "# HELP cti_metric CTI Advisory Studio operational gauge.",
+            "# TYPE cti_metric gauge",
+        ]
+        for k, v in snap.items():
+            lines.append(f"cti_{k} {int(v)}")
+        return PlainTextResponse("\n".join(lines) + "\n", media_type="text/plain; version=0.0.4")
 
     # -- Jobs & Manual Intake (Org-scoped) ----------------------------------
     @app.get("/api/jobs/current")

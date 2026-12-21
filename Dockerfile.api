@@ -16,10 +16,15 @@ COPY src ./src
 COPY app_backend ./app_backend
 COPY app_ui/dist ./app_ui/dist
 COPY server_main.py worker_main.py main.py config.example.json ./
-COPY *.xlsx *.docx ./
-COPY data ./data
 
-RUN mkdir -p /app/shared_data
+RUN mkdir -p /app/shared_data /app/data \
+    && useradd --create-home --uid 10001 appuser \
+    && chown -R appuser:appuser /app
+
+USER appuser
 EXPOSE 8000
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+    CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3)" || exit 1
 
 CMD ["python", "server_main.py", "--host", "0.0.0.0", "--port", "8000", "--workers", "1"]

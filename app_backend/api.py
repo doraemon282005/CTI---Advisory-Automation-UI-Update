@@ -18,6 +18,18 @@ def _bearer_from_headers(headers: Dict[str, str]) -> str:
     return ""
 
 
+def _cookie(headers: Dict[str, str], name: str) -> str:
+    raw = _header(headers, "Cookie")
+    if not raw:
+        return ""
+    for part in raw.split(";"):
+        if "=" in part:
+            k, v = part.split("=", 1)
+            if k.strip() == name:
+                return v.strip()
+    return ""
+
+
 def _header(headers: Dict[str, str], name: str) -> str:
     target = name.lower()
     for k, v in (headers or {}).items():
@@ -31,19 +43,31 @@ def authenticate_request(
     headers: Dict[str, str],
     query: Dict[str, str],
 ) -> Dict[str, Any]:
-    """Validate per-launch ``X-App-Token`` and/or bearer session token.
+    """Validate per-launch ``X-App-Token`` and/or bearer/cookie session token.
 
     Derives the active organization strictly from the server-side session + user org
     membership list; rejects unauthorized client-supplied ``X-Org-Id`` headers with 403.
+    Query-string tokens are disabled by default to prevent token leakage in access logs.
     """
+    import os
+
+    allow_query = os.environ.get("CTI_ALLOW_QUERY_TOKENS", "").strip().lower() in ("1", "true", "yes")
     state = service.state
     if state.app_token:
-        candidate = _header(headers, "X-App-Token") or (query or {}).get("token", "")
+        candidate = (
+            _header(headers, "X-App-Token")
+            or _cookie(headers, "cti_app_token")
+            or ((query or {}).get("token", "") if allow_query else "")
+        )
         if candidate != state.app_token:
             raise ApiError(401, "invalid_app_token", "Invalid or missing X-App-Token")
 
     supplied_org = (_header(headers, "X-Org-Id") or (query or {}).get("org_id", "")).strip()
-    bearer = _bearer_from_headers(headers) or (query or {}).get("session", "")
+    bearer = (
+        _bearer_from_headers(headers)
+        or _cookie(headers, "cti_session")
+        or ((query or {}).get("session", "") if allow_query else "")
+    )
     if bearer:
         sess = state.auth.validate_session(bearer)
         if not sess:

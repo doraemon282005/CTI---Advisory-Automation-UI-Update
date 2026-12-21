@@ -372,10 +372,27 @@ class DesktopService:
         self.state.auth.logout(token, actor=actor.get("username", ""))
         return {"ok": True}
 
-    def change_password(self, actor: Dict[str, Any], current_password: str, new_password: str) -> Dict[str, Any]:
+    def logout_all(self, actor: Dict[str, Any]) -> Dict[str, Any]:
+        uname = actor.get("username", "")
+        if uname and uname != "desktop":
+            self.state.auth.logout_all(uname, actor=uname)
+        return {"ok": True}
+
+    def change_password(
+        self,
+        actor: Dict[str, Any],
+        current_password: str,
+        new_password: str,
+        *,
+        keep_token: str = "",
+    ) -> Dict[str, Any]:
         try:
             self.state.auth.change_password(
-                actor["username"], new_password, current_password=current_password, actor=actor["username"]
+                actor["username"],
+                new_password,
+                current_password=current_password,
+                actor=actor["username"],
+                keep_token=keep_token,
             )
             return {"ok": True}
         except PermissionError as exc:
@@ -813,6 +830,8 @@ class DesktopService:
         return resolved
 
     def open_path(self, actor: Dict[str, Any], raw_path: str, reveal_in_explorer: bool = False) -> Dict[str, Any]:
+        if os.environ.get("CTI_SERVER_MODE", "").strip().lower() in ("1", "true", "yes"):
+            raise ApiError(403, "disabled_in_server_mode", "Opening local OS paths is disabled in server mode")
         org_id = self._org_id(actor)
         ws_root = self.state.get_org_workspace(org_id)
         try:
@@ -823,10 +842,38 @@ class DesktopService:
             raise ApiError(404, "not_found", "Path does not exist: %s" % resolved)
         if sys.platform.startswith("win"):
             if reveal_in_explorer and resolved.is_file():
-                subprocess.Popen(["explorer", "/select,", str(resolved)])
+                explorer_exe = shutil.which("explorer") or os.path.join(
+                    os.environ.get("WINDIR", r"C:\Windows"), "explorer.exe"
+                )
+                subprocess.Popen([explorer_exe, "/select,", str(resolved)])
             else:
                 os.startfile(str(resolved))  # type: ignore[attr-defined]
         return {"opened": str(resolved)}
+
+    # -- Continuous Learning Control --------------------------------------
+    def get_learning_status(self, actor: Dict[str, Any]) -> Dict[str, Any]:
+        from src.continuous_learner import ContinuousLearner
+
+        org_id = self._org_id(actor)
+        ws = self.state.get_org_workspace(org_id)
+        learner = ContinuousLearner(
+            ws / "data" / "continuous_learning.json",
+            sync_db=self.state.sync_db,
+            org_id=org_id,
+        )
+        return {"org_id": org_id, **learner.stats()}
+
+    def reset_learning_state(self, actor: Dict[str, Any]) -> Dict[str, Any]:
+        _require_role(actor, ("admin",))
+        org_id = self._org_id(actor)
+        ws = self.state.get_org_workspace(org_id)
+        if self.state.sync_db is not None and hasattr(self.state.sync_db, "delete_learning_state"):
+            self.state.sync_db.delete_learning_state(org_id)
+        json_path = ws / "data" / "continuous_learning.json"
+        if json_path.exists():
+            json_path.unlink()
+        self.state.auth.record_audit(actor["username"], "learning_reset", org_id, "Cleared learned model state")
+        return {"ok": True, "org_id": org_id}
 
 
 def compute_readiness(state: DesktopAppState, org_id: str = DEFAULT_ORG_ID) -> Dict[str, Any]:

@@ -1,0 +1,1446 @@
+[
+  {
+    "cell": null,
+    "code": "S110",
+    "end_location": {
+      "column": 17,
+      "row": 31
+    },
+    "filename": "C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory Bionic\\Codebase UI Updation\\app_backend\\job_runner.py",
+    "fix": null,
+    "location": {
+      "column": 9,
+      "row": 30
+    },
+    "message": "`try`-`except`-`pass` detected, consider logging the exception",
+    "name": "try-except-pass",
+    "noqa_row": 30,
+    "severity": "error",
+    "url": "https://docs.astral.sh/ruff/rules/try-except-pass"
+  },
+  {
+    "cell": null,
+    "code": "S110",
+    "end_location": {
+      "column": 21,
+      "row": 70
+    },
+    "filename": "C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory Bionic\\Codebase UI Updation\\app_backend\\job_runner.py",
+    "fix": null,
+    "location": {
+      "column": 13,
+      "row": 69
+    },
+    "message": "`try`-`except`-`pass` detected, consider logging the exception",
+    "name": "try-except-pass",
+    "noqa_row": 69,
+    "severity": "error",
+    "url": "https://docs.astral.sh/ruff/rules/try-except-pass"
+  },
+  {
+    "cell": null,
+    "code": "S324",
+    "end_location": {
+      "column": 35,
+      "row": 62
+    },
+    "filename": "C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory Bionic\\Codebase UI Updation\\app_backend\\secrets_store.py",
+    "fix": null,
+    "location": {
+      "column": 23,
+      "row": 62
+    },
+    "message": "Probable use of insecure hash functions in `hashlib`: `sha1`",
+    "name": "hashlib-insecure-hash-function",
+    "noqa_row": 62,
+    "severity": "error",
+    "url": "https://docs.astral.sh/ruff/rules/hashlib-insecure-hash-function"
+  },
+  {
+    "cell": null,
+    "code": "S603",
+    "end_location": {
+      "column": 33,
+      "row": 826
+    },
+    "filename": "C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory Bionic\\Codebase UI Updation\\app_backend\\services.py",
+    "fix": null,
+    "location": {
+      "column": 17,
+      "row": 826
+    },
+    "message": "`subprocess` call: check for execution of untrusted input",
+    "name": "subprocess-without-shell-equals-true",
+    "noqa_row": 826,
+    "severity": "error",
+    "url": "https://docs.astral.sh/ruff/rules/subprocess-without-shell-equals-true"
+  },
+  {
+    "cell": null,
+    "code": "S607",
+    "end_location": {
+      "column": 73,
+      "row": 826
+    },
+    "filename": "C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory Bionic\\Codebase UI Updation\\app_backend\\services.py",
+    "fix": null,
+    "location": {
+      "column": 34,
+      "row": 826
+    },
+    "message": "Starting a process with a partial executable path",
+    "name": "start-process-with-partial-path",
+    "noqa_row": 826,
+    "severity": "error",
+    "url": "https://docs.astral.sh/ruff/rules/start-process-with-partial-path"
+  },
+  {
+    "cell": null,
+    "code": "S606",
+    "end_location": {
+      "column": 29,
+      "row": 828
+    },
+    "filename": "C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory Bionic\\Codebase UI Updation\\app_backend\\services.py",
+    "fix": null,
+    "location": {
+      "column": 17,
+      "row": 828
+    },
+    "message": "Starting a process without a shell",
+    "name": "start-process-with-no-shell",
+    "noqa_row": 828,
+    "severity": "error",
+    "url": "https://docs.astral.sh/ruff/rules/start-process-with-no-shell"
+  },
+  {
+    "cell": null,
+    "code": "S110",
+    "end_location": {
+      "column": 9,
+      "row": 32
+    },
+    "filename": "C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory Bionic\\Codebase UI Updation\\desktop\\launcher.py",
+    "fix": null,
+    "location": {
+      "column": 1,
+      "row": 31
+    },
+    "message": "`try`-`except`-`pass` detected, consider logging the exception",
+    "name": "try-except-pass",
+    "noqa_row": 31,
+    "severity": "error",
+    "url": "https://docs.astral.sh/ruff/rules/try-except-pass"
+  },
+  {
+    "cell": null,
+    "code": "S110",
+    "end_location": {
+      "column": 17,
+      "row": 93
+    },
+    "filename": "C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory Bionic\\Codebase UI Updation\\desktop\\launcher.py",
+    "fix": null,
+    "location": {
+      "column": 9,
+      "row": 92
+    },
+    "message": "`try`-`except`-`pass` detected, consider logging the exception",
+    "name": "try-except-pass",
+    "noqa_row": 92,
+    "severity": "error",
+    "url": "https://docs.astral.sh/ruff/rules/try-except-pass"
+  },
+  {
+    "cell": null,
+    "code": "S110",
+    "end_location": {
+      "column": 21,
+      "row": 124
+    },
+    "filename": "C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory Bionic\\Codebase UI Updation\\desktop\\launcher.py",
+    "fix": null,
+    "location": {
+      "column": 13,
+      "row": 123
+    },
+    "message": "`try`-`except`-`pass` detected, consider logging the exception",
+    "name": "try-except-pass",
+    "noqa_row": 123,
+    "severity": "error",
+    "url": "https://docs.astral.sh/ruff/rules/try-except-pass"
+  },
+  {
+    "cell": null,
+    "code": "S310",
+    "end_location": {
+      "column": 58,
+      "row": 139
+    },
+    "filename": "C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory Bionic\\Codebase UI Updation\\desktop\\launcher.py",
+    "fix": null,
+    "location": {
+      "column": 18,
+      "row": 139
+    },
+    "message": "Audit URL open for permitted schemes. Allowing use of `file:` or custom schemes is often unexpected.",
+    "name": "suspicious-url-open-usage",
+    "noqa_row": 139,
+    "severity": "error",
+    "url": "https://docs.astral.sh/ruff/rules/suspicious-url-open-usage"
+  },
+  {
+    "cell": null,
+    "code": "S101",
+    "end_location": {
+      "column": 23,
+      "row": 203
+    },
+    "filename": "C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory Bionic\\Codebase UI Updation\\desktop\\launcher.py",
+    "fix": null,
+    "location": {
+      "column": 17,
+      "row": 203
+    },
+    "message": "Use of `assert` detected",
+    "name": "assert",
+    "noqa_row": 203,
+    "severity": "error",
+    "url": "https://docs.astral.sh/ruff/rules/assert"
+  },
+  {
+    "cell": null,
+    "code": "S101",
+    "end_location": {
+      "column": 23,
+      "row": 205
+    },
+    "filename": "C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory Bionic\\Codebase UI Updation\\desktop\\launcher.py",
+    "fix": null,
+    "location": {
+      "column": 17,
+      "row": 205
+    },
+    "message": "Use of `assert` detected",
+    "name": "assert",
+    "noqa_row": 205,
+    "severity": "error",
+    "url": "https://docs.astral.sh/ruff/rules/assert"
+  },
+  {
+    "cell": null,
+    "code": "S101",
+    "end_location": {
+      "column": 23,
+      "row": 209
+    },
+    "filename": "C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory Bionic\\Codebase UI Updation\\desktop\\launcher.py",
+    "fix": null,
+    "location": {
+      "column": 17,
+      "row": 209
+    },
+    "message": "Use of `assert` detected",
+    "name": "assert",
+    "noqa_row": 209,
+    "severity": "error",
+    "url": "https://docs.astral.sh/ruff/rules/assert"
+  },
+  {
+    "cell": null,
+    "code": "S101",
+    "end_location": {
+      "column": 23,
+      "row": 211
+    },
+    "filename": "C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory Bionic\\Codebase UI Updation\\desktop\\launcher.py",
+    "fix": null,
+    "location": {
+      "column": 17,
+      "row": 211
+    },
+    "message": "Use of `assert` detected",
+    "name": "assert",
+    "noqa_row": 211,
+    "severity": "error",
+    "url": "https://docs.astral.sh/ruff/rules/assert"
+  },
+  {
+    "cell": null,
+    "code": "S101",
+    "end_location": {
+      "column": 23,
+      "row": 212
+    },
+    "filename": "C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory Bionic\\Codebase UI Updation\\desktop\\launcher.py",
+    "fix": null,
+    "location": {
+      "column": 17,
+      "row": 212
+    },
+    "message": "Use of `assert` detected",
+    "name": "assert",
+    "noqa_row": 212,
+    "severity": "error",
+    "url": "https://docs.astral.sh/ruff/rules/assert"
+  },
+  {
+    "cell": null,
+    "code": "S101",
+    "end_location": {
+      "column": 23,
+      "row": 220
+    },
+    "filename": "C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory Bionic\\Codebase UI Updation\\desktop\\launcher.py",
+    "fix": null,
+    "location": {
+      "column": 17,
+      "row": 220
+    },
+    "message": "Use of `assert` detected",
+    "name": "assert",
+    "noqa_row": 220,
+    "severity": "error",
+    "url": "https://docs.astral.sh/ruff/rules/assert"
+  },
+  {
+    "cell": null,
+    "code": "S101",
+    "end_location": {
+      "column": 23,
+      "row": 222
+    },
+    "filename": "C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory Bionic\\Codebase UI Updation\\desktop\\launcher.py",
+    "fix": null,
+    "location": {
+      "column": 17,
+      "row": 222
+    },
+    "message": "Use of `assert` detected",
+    "name": "assert",
+    "noqa_row": 222,
+    "severity": "error",
+    "url": "https://docs.astral.sh/ruff/rules/assert"
+  },
+  {
+    "cell": null,
+    "code": "S101",
+    "end_location": {
+      "column": 23,
+      "row": 223
+    },
+    "filename": "C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory Bionic\\Codebase UI Updation\\desktop\\launcher.py",
+    "fix": null,
+    "location": {
+      "column": 17,
+      "row": 223
+    },
+    "message": "Use of `assert` detected",
+    "name": "assert",
+    "noqa_row": 223,
+    "severity": "error",
+    "url": "https://docs.astral.sh/ruff/rules/assert"
+  },
+  {
+    "cell": null,
+    "code": "S101",
+    "end_location": {
+      "column": 23,
+      "row": 260
+    },
+    "filename": "C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory Bionic\\Codebase UI Updation\\desktop\\launcher.py",
+    "fix": null,
+    "location": {
+      "column": 17,
+      "row": 260
+    },
+    "message": "Use of `assert` detected",
+    "name": "assert",
+    "noqa_row": 260,
+    "severity": "error",
+    "url": "https://docs.astral.sh/ruff/rules/assert"
+  },
+  {
+    "cell": null,
+    "code": "S101",
+    "end_location": {
+      "column": 23,
+      "row": 266
+    },
+    "filename": "C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory Bionic\\Codebase UI Updation\\desktop\\launcher.py",
+    "fix": null,
+    "location": {
+      "column": 17,
+      "row": 266
+    },
+    "message": "Use of `assert` detected",
+    "name": "assert",
+    "noqa_row": 266,
+    "severity": "error",
+    "url": "https://docs.astral.sh/ruff/rules/assert"
+  },
+  {
+    "cell": null,
+    "code": "S101",
+    "end_location": {
+      "column": 23,
+      "row": 276
+    },
+    "filename": "C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory Bionic\\Codebase UI Updation\\desktop\\launcher.py",
+    "fix": null,
+    "location": {
+      "column": 17,
+      "row": 276
+    },
+    "message": "Use of `assert` detected",
+    "name": "assert",
+    "noqa_row": 276,
+    "severity": "error",
+    "url": "https://docs.astral.sh/ruff/rules/assert"
+  },
+  {
+    "cell": null,
+    "code": "S101",
+    "end_location": {
+      "column": 23,
+      "row": 277
+    },
+    "filename": "C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory Bionic\\Codebase UI Updation\\desktop\\launcher.py",
+    "fix": null,
+    "location": {
+      "column": 17,
+      "row": 277
+    },
+    "message": "Use of `assert` detected",
+    "name": "assert",
+    "noqa_row": 277,
+    "severity": "error",
+    "url": "https://docs.astral.sh/ruff/rules/assert"
+  },
+  {
+    "cell": null,
+    "code": "S101",
+    "end_location": {
+      "column": 23,
+      "row": 278
+    },
+    "filename": "C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory Bionic\\Codebase UI Updation\\desktop\\launcher.py",
+    "fix": null,
+    "location": {
+      "column": 17,
+      "row": 278
+    },
+    "message": "Use of `assert` detected",
+    "name": "assert",
+    "noqa_row": 278,
+    "severity": "error",
+    "url": "https://docs.astral.sh/ruff/rules/assert"
+  },
+  {
+    "cell": null,
+    "code": "S110",
+    "end_location": {
+      "column": 9,
+      "row": 13
+    },
+    "filename": "C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory Bionic\\Codebase UI Updation\\server_main.py",
+    "fix": null,
+    "location": {
+      "column": 1,
+      "row": 12
+    },
+    "message": "`try`-`except`-`pass` detected, consider logging the exception",
+    "name": "try-except-pass",
+    "noqa_row": 12,
+    "severity": "error",
+    "url": "https://docs.astral.sh/ruff/rules/try-except-pass"
+  },
+  {
+    "cell": null,
+    "code": "S104",
+    "end_location": {
+      "column": 79,
+      "row": 40
+    },
+    "filename": "C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory Bionic\\Codebase UI Updation\\server_main.py",
+    "fix": null,
+    "location": {
+      "column": 70,
+      "row": 40
+    },
+    "message": "Possible binding to all interfaces",
+    "name": "hardcoded-bind-all-interfaces",
+    "noqa_row": 40,
+    "severity": "error",
+    "url": "https://docs.astral.sh/ruff/rules/hardcoded-bind-all-interfaces"
+  },
+  {
+    "cell": null,
+    "code": "S603",
+    "end_location": {
+      "column": 38,
+      "row": 197
+    },
+    "filename": "C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory Bionic\\Codebase UI Updation\\src\\ai_gateway.py",
+    "fix": null,
+    "location": {
+      "column": 24,
+      "row": 197
+    },
+    "message": "`subprocess` call: check for execution of untrusted input",
+    "name": "subprocess-without-shell-equals-true",
+    "noqa_row": 197,
+    "severity": "error",
+    "url": "https://docs.astral.sh/ruff/rules/subprocess-without-shell-equals-true"
+  },
+  {
+    "cell": null,
+    "code": "S104",
+    "end_location": {
+      "column": 52,
+      "row": 112
+    },
+    "filename": "C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory Bionic\\Codebase UI Updation\\src\\ai_worker.py",
+    "fix": null,
+    "location": {
+      "column": 43,
+      "row": 112
+    },
+    "message": "Possible binding to all interfaces",
+    "name": "hardcoded-bind-all-interfaces",
+    "noqa_row": 112,
+    "severity": "error",
+    "url": "https://docs.astral.sh/ruff/rules/hardcoded-bind-all-interfaces"
+  },
+  {
+    "cell": null,
+    "code": "S608",
+    "end_location": {
+      "column": 111,
+      "row": 123
+    },
+    "filename": "C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory Bionic\\Codebase UI Updation\\src\\cache_db.py",
+    "fix": null,
+    "location": {
+      "column": 21,
+      "row": 123
+    },
+    "message": "Possible SQL injection vector through string-based query construction",
+    "name": "suspicious-sql-string-construction",
+    "noqa_row": 123,
+    "severity": "error",
+    "url": "https://docs.astral.sh/ruff/rules/suspicious-sql-string-construction"
+  },
+  {
+    "cell": null,
+    "code": "S110",
+    "end_location": {
+      "column": 21,
+      "row": 245
+    },
+    "filename": "C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory Bionic\\Codebase UI Updation\\src\\db_backend.py",
+    "fix": null,
+    "location": {
+      "column": 13,
+      "row": 244
+    },
+    "message": "`try`-`except`-`pass` detected, consider logging the exception",
+    "name": "try-except-pass",
+    "noqa_row": 244,
+    "severity": "error",
+    "url": "https://docs.astral.sh/ruff/rules/try-except-pass"
+  },
+  {
+    "cell": null,
+    "code": "S110",
+    "end_location": {
+      "column": 21,
+      "row": 258
+    },
+    "filename": "C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory Bionic\\Codebase UI Updation\\src\\db_backend.py",
+    "fix": null,
+    "location": {
+      "column": 13,
+      "row": 257
+    },
+    "message": "`try`-`except`-`pass` detected, consider logging the exception",
+    "name": "try-except-pass",
+    "noqa_row": 257,
+    "severity": "error",
+    "url": "https://docs.astral.sh/ruff/rules/try-except-pass"
+  },
+  {
+    "cell": null,
+    "code": "S110",
+    "end_location": {
+      "column": 25,
+      "row": 272
+    },
+    "filename": "C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory Bionic\\Codebase UI Updation\\src\\db_backend.py",
+    "fix": null,
+    "location": {
+      "column": 17,
+      "row": 271
+    },
+    "message": "`try`-`except`-`pass` detected, consider logging the exception",
+    "name": "try-except-pass",
+    "noqa_row": 271,
+    "severity": "error",
+    "url": "https://docs.astral.sh/ruff/rules/try-except-pass"
+  },
+  {
+    "cell": null,
+    "code": "S110",
+    "end_location": {
+      "column": 25,
+      "row": 525
+    },
+    "filename": "C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory Bionic\\Codebase UI Updation\\src\\db_backend.py",
+    "fix": null,
+    "location": {
+      "column": 17,
+      "row": 524
+    },
+    "message": "`try`-`except`-`pass` detected, consider logging the exception",
+    "name": "try-except-pass",
+    "noqa_row": 524,
+    "severity": "error",
+    "url": "https://docs.astral.sh/ruff/rules/try-except-pass"
+  },
+  {
+    "cell": null,
+    "code": "S112",
+    "end_location": {
+      "column": 25,
+      "row": 445
+    },
+    "filename": "C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory Bionic\\Codebase UI Updation\\src\\excel_exporter.py",
+    "fix": null,
+    "location": {
+      "column": 13,
+      "row": 444
+    },
+    "message": "`try`-`except`-`continue` detected, consider logging the exception",
+    "name": "try-except-continue",
+    "noqa_row": 444,
+    "severity": "error",
+    "url": "https://docs.astral.sh/ruff/rules/try-except-continue"
+  },
+  {
+    "cell": null,
+    "code": "S112",
+    "end_location": {
+      "column": 33,
+      "row": 455
+    },
+    "filename": "C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory Bionic\\Codebase UI Updation\\src\\intel_fetcher.py",
+    "fix": null,
+    "location": {
+      "column": 21,
+      "row": 454
+    },
+    "message": "`try`-`except`-`continue` detected, consider logging the exception",
+    "name": "try-except-continue",
+    "noqa_row": 454,
+    "severity": "error",
+    "url": "https://docs.astral.sh/ruff/rules/try-except-continue"
+  },
+  {
+    "cell": null,
+    "code": "S110",
+    "end_location": {
+      "column": 21,
+      "row": 218
+    },
+    "filename": "C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory Bionic\\Codebase UI Updation\\src\\inventory_manager.py",
+    "fix": null,
+    "location": {
+      "column": 13,
+      "row": 217
+    },
+    "message": "`try`-`except`-`pass` detected, consider logging the exception",
+    "name": "try-except-pass",
+    "noqa_row": 217,
+    "severity": "error",
+    "url": "https://docs.astral.sh/ruff/rules/try-except-pass"
+  },
+  {
+    "cell": null,
+    "code": "S110",
+    "end_location": {
+      "column": 21,
+      "row": 438
+    },
+    "filename": "C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory Bionic\\Codebase UI Updation\\src\\inventory_manager.py",
+    "fix": null,
+    "location": {
+      "column": 13,
+      "row": 437
+    },
+    "message": "`try`-`except`-`pass` detected, consider logging the exception",
+    "name": "try-except-pass",
+    "noqa_row": 437,
+    "severity": "error",
+    "url": "https://docs.astral.sh/ruff/rules/try-except-pass"
+  },
+  {
+    "cell": null,
+    "code": "S110",
+    "end_location": {
+      "column": 21,
+      "row": 261
+    },
+    "filename": "C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory Bionic\\Codebase UI Updation\\src\\net.py",
+    "fix": null,
+    "location": {
+      "column": 13,
+      "row": 260
+    },
+    "message": "`try`-`except`-`pass` detected, consider logging the exception",
+    "name": "try-except-pass",
+    "noqa_row": 260,
+    "severity": "error",
+    "url": "https://docs.astral.sh/ruff/rules/try-except-pass"
+  },
+  {
+    "cell": null,
+    "code": "S607",
+    "end_location": {
+      "column": 82,
+      "row": 142
+    },
+    "filename": "C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory Bionic\\Codebase UI Updation\\src\\pipeline.py",
+    "fix": null,
+    "location": {
+      "column": 30,
+      "row": 142
+    },
+    "message": "Starting a process with a partial executable path",
+    "name": "start-process-with-partial-path",
+    "noqa_row": 142,
+    "severity": "error",
+    "url": "https://docs.astral.sh/ruff/rules/start-process-with-partial-path"
+  },
+  {
+    "cell": null,
+    "code": "S603",
+    "end_location": {
+      "column": 32,
+      "row": 162
+    },
+    "filename": "C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory Bionic\\Codebase UI Updation\\src\\pipeline.py",
+    "fix": null,
+    "location": {
+      "column": 18,
+      "row": 162
+    },
+    "message": "`subprocess` call: check for execution of untrusted input",
+    "name": "subprocess-without-shell-equals-true",
+    "noqa_row": 162,
+    "severity": "error",
+    "url": "https://docs.astral.sh/ruff/rules/subprocess-without-shell-equals-true"
+  },
+  {
+    "cell": null,
+    "code": "S607",
+    "end_location": {
+      "column": 108,
+      "row": 162
+    },
+    "filename": "C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory Bionic\\Codebase UI Updation\\src\\pipeline.py",
+    "fix": null,
+    "location": {
+      "column": 33,
+      "row": 162
+    },
+    "message": "Starting a process with a partial executable path",
+    "name": "start-process-with-partial-path",
+    "noqa_row": 162,
+    "severity": "error",
+    "url": "https://docs.astral.sh/ruff/rules/start-process-with-partial-path"
+  },
+  {
+    "cell": null,
+    "code": "S110",
+    "end_location": {
+      "column": 17,
+      "row": 261
+    },
+    "filename": "C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory Bionic\\Codebase UI Updation\\src\\pipeline.py",
+    "fix": null,
+    "location": {
+      "column": 9,
+      "row": 260
+    },
+    "message": "`try`-`except`-`pass` detected, consider logging the exception",
+    "name": "try-except-pass",
+    "noqa_row": 260,
+    "severity": "error",
+    "url": "https://docs.astral.sh/ruff/rules/try-except-pass"
+  },
+  {
+    "cell": null,
+    "code": "S110",
+    "end_location": {
+      "column": 33,
+      "row": 685
+    },
+    "filename": "C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory Bionic\\Codebase UI Updation\\src\\pipeline.py",
+    "fix": null,
+    "location": {
+      "column": 25,
+      "row": 684
+    },
+    "message": "`try`-`except`-`pass` detected, consider logging the exception",
+    "name": "try-except-pass",
+    "noqa_row": 684,
+    "severity": "error",
+    "url": "https://docs.astral.sh/ruff/rules/try-except-pass"
+  },
+  {
+    "cell": null,
+    "code": "S110",
+    "end_location": {
+      "column": 21,
+      "row": 936
+    },
+    "filename": "C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory Bionic\\Codebase UI Updation\\src\\pipeline.py",
+    "fix": null,
+    "location": {
+      "column": 13,
+      "row": 935
+    },
+    "message": "`try`-`except`-`pass` detected, consider logging the exception",
+    "name": "try-except-pass",
+    "noqa_row": 935,
+    "severity": "error",
+    "url": "https://docs.astral.sh/ruff/rules/try-except-pass"
+  },
+  {
+    "cell": null,
+    "code": "S311",
+    "end_location": {
+      "column": 32,
+      "row": 138
+    },
+    "filename": "C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory Bionic\\Codebase UI Updation\\src\\relevance_model.py",
+    "fix": null,
+    "location": {
+      "column": 15,
+      "row": 138
+    },
+    "message": "Standard pseudo-random generators are not suitable for cryptographic purposes",
+    "name": "suspicious-non-cryptographic-random-usage",
+    "noqa_row": 138,
+    "severity": "error",
+    "url": "https://docs.astral.sh/ruff/rules/suspicious-non-cryptographic-random-usage"
+  },
+  {
+    "cell": null,
+    "code": "S110",
+    "end_location": {
+      "column": 21,
+      "row": 99
+    },
+    "filename": "C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory Bionic\\Codebase UI Updation\\src\\team_router.py",
+    "fix": null,
+    "location": {
+      "column": 13,
+      "row": 98
+    },
+    "message": "`try`-`except`-`pass` detected, consider logging the exception",
+    "name": "try-except-pass",
+    "noqa_row": 98,
+    "severity": "error",
+    "url": "https://docs.astral.sh/ruff/rules/try-except-pass"
+  },
+  {
+    "cell": null,
+    "code": "S324",
+    "end_location": {
+      "column": 28,
+      "row": 206
+    },
+    "filename": "C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory Bionic\\Codebase UI Updation\\src\\text_utils.py",
+    "fix": null,
+    "location": {
+      "column": 17,
+      "row": 206
+    },
+    "message": "Probable use of insecure hash functions in `hashlib`: `md5`",
+    "name": "hashlib-insecure-hash-function",
+    "noqa_row": 206,
+    "severity": "error",
+    "url": "https://docs.astral.sh/ruff/rules/hashlib-insecure-hash-function"
+  },
+  {
+    "cell": null,
+    "code": "S110",
+    "end_location": {
+      "column": 21,
+      "row": 86
+    },
+    "filename": "C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory Bionic\\Codebase UI Updation\\src\\workspace_validator.py",
+    "fix": null,
+    "location": {
+      "column": 13,
+      "row": 85
+    },
+    "message": "`try`-`except`-`pass` detected, consider logging the exception",
+    "name": "try-except-pass",
+    "noqa_row": 85,
+    "severity": "error",
+    "url": "https://docs.astral.sh/ruff/rules/try-except-pass"
+  },
+  {
+    "cell": null,
+    "code": "S110",
+    "end_location": {
+      "column": 21,
+      "row": 164
+    },
+    "filename": "C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory Bionic\\Codebase UI Updation\\src\\workspace_validator.py",
+    "fix": null,
+    "location": {
+      "column": 13,
+      "row": 163
+    },
+    "message": "`try`-`except`-`pass` detected, consider logging the exception",
+    "name": "try-except-pass",
+    "noqa_row": 163,
+    "severity": "error",
+    "url": "https://docs.astral.sh/ruff/rules/try-except-pass"
+  },
+  {
+    "cell": null,
+    "code": "S110",
+    "end_location": {
+      "column": 21,
+      "row": 240
+    },
+    "filename": "C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory Bionic\\Codebase UI Updation\\src\\workspace_validator.py",
+    "fix": null,
+    "location": {
+      "column": 13,
+      "row": 239
+    },
+    "message": "`try`-`except`-`pass` detected, consider logging the exception",
+    "name": "try-except-pass",
+    "noqa_row": 239,
+    "severity": "error",
+    "url": "https://docs.astral.sh/ruff/rules/try-except-pass"
+  },
+  {
+    "cell": null,
+    "code": "S110",
+    "end_location": {
+      "column": 21,
+      "row": 316
+    },
+    "filename": "C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory Bionic\\Codebase UI Updation\\src\\workspace_validator.py",
+    "fix": null,
+    "location": {
+      "column": 13,
+      "row": 315
+    },
+    "message": "`try`-`except`-`pass` detected, consider logging the exception",
+    "name": "try-except-pass",
+    "noqa_row": 315,
+    "severity": "error",
+    "url": "https://docs.astral.sh/ruff/rules/try-except-pass"
+  },
+  {
+    "cell": null,
+    "code": "S110",
+    "end_location": {
+      "column": 21,
+      "row": 413
+    },
+    "filename": "C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory Bionic\\Codebase UI Updation\\src\\workspace_validator.py",
+    "fix": null,
+    "location": {
+      "column": 13,
+      "row": 412
+    },
+    "message": "`try`-`except`-`pass` detected, consider logging the exception",
+    "name": "try-except-pass",
+    "noqa_row": 412,
+    "severity": "error",
+    "url": "https://docs.astral.sh/ruff/rules/try-except-pass"
+  },
+  {
+    "cell": null,
+    "code": "S105",
+    "end_location": {
+      "column": 64,
+      "row": 43
+    },
+    "filename": "C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory Bionic\\Codebase UI Updation\\test_ai_isolation.py",
+    "fix": null,
+    "location": {
+      "column": 31,
+      "row": 43
+    },
+    "message": "Possible hardcoded password assigned to: \"secret_internal_app\"",
+    "name": "hardcoded-password-string",
+    "noqa_row": 43,
+    "severity": "error",
+    "url": "https://docs.astral.sh/ruff/rules/hardcoded-password-string"
+  },
+  {
+    "cell": null,
+    "code": "S106",
+    "end_location": {
+      "column": 98,
+      "row": 162
+    },
+    "filename": "C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory Bionic\\Codebase UI Updation\\test_desktop_backend.py",
+    "fix": null,
+    "location": {
+      "column": 76,
+      "row": 162
+    },
+    "message": "Possible hardcoded password assigned to argument: \"app_token\"",
+    "name": "hardcoded-password-argument",
+    "noqa_row": 162,
+    "severity": "error",
+    "url": "https://docs.astral.sh/ruff/rules/hardcoded-password-argument"
+  },
+  {
+    "cell": null,
+    "code": "S106",
+    "end_location": {
+      "column": 58,
+      "row": 37
+    },
+    "filename": "C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory Bionic\\Codebase UI Updation\\test_inoreader_client.py",
+    "fix": null,
+    "location": {
+      "column": 47,
+      "row": 37
+    },
+    "message": "Possible hardcoded password assigned to argument: \"token\"",
+    "name": "hardcoded-password-argument",
+    "noqa_row": 37,
+    "severity": "error",
+    "url": "https://docs.astral.sh/ruff/rules/hardcoded-password-argument"
+  },
+  {
+    "cell": null,
+    "code": "S106",
+    "end_location": {
+      "column": 54,
+      "row": 41
+    },
+    "filename": "C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory Bionic\\Codebase UI Updation\\test_inoreader_client.py",
+    "fix": null,
+    "location": {
+      "column": 42,
+      "row": 41
+    },
+    "message": "Possible hardcoded password assigned to argument: \"password\"",
+    "name": "hardcoded-password-argument",
+    "noqa_row": 41,
+    "severity": "error",
+    "url": "https://docs.astral.sh/ruff/rules/hardcoded-password-argument"
+  },
+  {
+    "cell": null,
+    "code": "S106",
+    "end_location": {
+      "column": 45,
+      "row": 59
+    },
+    "filename": "C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory Bionic\\Codebase UI Updation\\test_inoreader_client.py",
+    "fix": null,
+    "location": {
+      "column": 36,
+      "row": 59
+    },
+    "message": "Possible hardcoded password assigned to argument: \"token\"",
+    "name": "hardcoded-password-argument",
+    "noqa_row": 59,
+    "severity": "error",
+    "url": "https://docs.astral.sh/ruff/rules/hardcoded-password-argument"
+  },
+  {
+    "cell": null,
+    "code": "S106",
+    "end_location": {
+      "column": 45,
+      "row": 68
+    },
+    "filename": "C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory Bionic\\Codebase UI Updation\\test_inoreader_client.py",
+    "fix": null,
+    "location": {
+      "column": 36,
+      "row": 68
+    },
+    "message": "Possible hardcoded password assigned to argument: \"token\"",
+    "name": "hardcoded-password-argument",
+    "noqa_row": 68,
+    "severity": "error",
+    "url": "https://docs.astral.sh/ruff/rules/hardcoded-password-argument"
+  },
+  {
+    "cell": null,
+    "code": "S106",
+    "end_location": {
+      "column": 53,
+      "row": 76
+    },
+    "filename": "C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory Bionic\\Codebase UI Updation\\test_inoreader_client.py",
+    "fix": null,
+    "location": {
+      "column": 44,
+      "row": 76
+    },
+    "message": "Possible hardcoded password assigned to argument: \"token\"",
+    "name": "hardcoded-password-argument",
+    "noqa_row": 76,
+    "severity": "error",
+    "url": "https://docs.astral.sh/ruff/rules/hardcoded-password-argument"
+  },
+  {
+    "cell": null,
+    "code": "S106",
+    "end_location": {
+      "column": 60,
+      "row": 81
+    },
+    "filename": "C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory Bionic\\Codebase UI Updation\\test_inoreader_client.py",
+    "fix": null,
+    "location": {
+      "column": 51,
+      "row": 81
+    },
+    "message": "Possible hardcoded password assigned to argument: \"token\"",
+    "name": "hardcoded-password-argument",
+    "noqa_row": 81,
+    "severity": "error",
+    "url": "https://docs.astral.sh/ruff/rules/hardcoded-password-argument"
+  },
+  {
+    "cell": null,
+    "code": "S106",
+    "end_location": {
+      "column": 53,
+      "row": 89
+    },
+    "filename": "C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory Bionic\\Codebase UI Updation\\test_inoreader_client.py",
+    "fix": null,
+    "location": {
+      "column": 44,
+      "row": 89
+    },
+    "message": "Possible hardcoded password assigned to argument: \"token\"",
+    "name": "hardcoded-password-argument",
+    "noqa_row": 89,
+    "severity": "error",
+    "url": "https://docs.astral.sh/ruff/rules/hardcoded-password-argument"
+  },
+  {
+    "cell": null,
+    "code": "S106",
+    "end_location": {
+      "column": 52,
+      "row": 94
+    },
+    "filename": "C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory Bionic\\Codebase UI Updation\\test_inoreader_client.py",
+    "fix": null,
+    "location": {
+      "column": 40,
+      "row": 94
+    },
+    "message": "Possible hardcoded password assigned to argument: \"password\"",
+    "name": "hardcoded-password-argument",
+    "noqa_row": 94,
+    "severity": "error",
+    "url": "https://docs.astral.sh/ruff/rules/hardcoded-password-argument"
+  },
+  {
+    "cell": null,
+    "code": "S106",
+    "end_location": {
+      "column": 67,
+      "row": 100
+    },
+    "filename": "C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory Bionic\\Codebase UI Updation\\test_inoreader_client.py",
+    "fix": null,
+    "location": {
+      "column": 58,
+      "row": 100
+    },
+    "message": "Possible hardcoded password assigned to argument: \"token\"",
+    "name": "hardcoded-password-argument",
+    "noqa_row": 100,
+    "severity": "error",
+    "url": "https://docs.astral.sh/ruff/rules/hardcoded-password-argument"
+  },
+  {
+    "cell": null,
+    "code": "S106",
+    "end_location": {
+      "column": 44,
+      "row": 112
+    },
+    "filename": "C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory Bionic\\Codebase UI Updation\\test_inoreader_client.py",
+    "fix": null,
+    "location": {
+      "column": 35,
+      "row": 112
+    },
+    "message": "Possible hardcoded password assigned to argument: \"token\"",
+    "name": "hardcoded-password-argument",
+    "noqa_row": 112,
+    "severity": "error",
+    "url": "https://docs.astral.sh/ruff/rules/hardcoded-password-argument"
+  },
+  {
+    "cell": null,
+    "code": "S106",
+    "end_location": {
+      "column": 38,
+      "row": 126
+    },
+    "filename": "C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory Bionic\\Codebase UI Updation\\test_inoreader_client.py",
+    "fix": null,
+    "location": {
+      "column": 29,
+      "row": 126
+    },
+    "message": "Possible hardcoded password assigned to argument: \"token\"",
+    "name": "hardcoded-password-argument",
+    "noqa_row": 126,
+    "severity": "error",
+    "url": "https://docs.astral.sh/ruff/rules/hardcoded-password-argument"
+  },
+  {
+    "cell": null,
+    "code": "S106",
+    "end_location": {
+      "column": 82,
+      "row": 134
+    },
+    "filename": "C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory Bionic\\Codebase UI Updation\\test_inoreader_client.py",
+    "fix": null,
+    "location": {
+      "column": 73,
+      "row": 134
+    },
+    "message": "Possible hardcoded password assigned to argument: \"token\"",
+    "name": "hardcoded-password-argument",
+    "noqa_row": 134,
+    "severity": "error",
+    "url": "https://docs.astral.sh/ruff/rules/hardcoded-password-argument"
+  },
+  {
+    "cell": null,
+    "code": "S106",
+    "end_location": {
+      "column": 85,
+      "row": 194
+    },
+    "filename": "C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory Bionic\\Codebase UI Updation\\test_phase1_gap_fill.py",
+    "fix": null,
+    "location": {
+      "column": 49,
+      "row": 194
+    },
+    "message": "Possible hardcoded password assigned to argument: \"bootstrap_password\"",
+    "name": "hardcoded-password-argument",
+    "noqa_row": 194,
+    "severity": "error",
+    "url": "https://docs.astral.sh/ruff/rules/hardcoded-password-argument"
+  },
+  {
+    "cell": null,
+    "code": "S106",
+    "end_location": {
+      "column": 98,
+      "row": 200
+    },
+    "filename": "C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory Bionic\\Codebase UI Updation\\test_phase1_gap_fill.py",
+    "fix": null,
+    "location": {
+      "column": 64,
+      "row": 200
+    },
+    "message": "Possible hardcoded password assigned to argument: \"current_password\"",
+    "name": "hardcoded-password-argument",
+    "noqa_row": 200,
+    "severity": "error",
+    "url": "https://docs.astral.sh/ruff/rules/hardcoded-password-argument"
+  },
+  {
+    "cell": null,
+    "code": "S106",
+    "end_location": {
+      "column": 114,
+      "row": 215
+    },
+    "filename": "C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory Bionic\\Codebase UI Updation\\test_phase1_gap_fill.py",
+    "fix": null,
+    "location": {
+      "column": 78,
+      "row": 215
+    },
+    "message": "Possible hardcoded password assigned to argument: \"bootstrap_password\"",
+    "name": "hardcoded-password-argument",
+    "noqa_row": 215,
+    "severity": "error",
+    "url": "https://docs.astral.sh/ruff/rules/hardcoded-password-argument"
+  },
+  {
+    "cell": null,
+    "code": "S106",
+    "end_location": {
+      "column": 49,
+      "row": 253
+    },
+    "filename": "C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory Bionic\\Codebase UI Updation\\test_phase2_multi_org.py",
+    "fix": null,
+    "location": {
+      "column": 13,
+      "row": 253
+    },
+    "message": "Possible hardcoded password assigned to argument: \"bootstrap_password\"",
+    "name": "hardcoded-password-argument",
+    "noqa_row": 253,
+    "severity": "error",
+    "url": "https://docs.astral.sh/ruff/rules/hardcoded-password-argument"
+  },
+  {
+    "cell": null,
+    "code": "S106",
+    "end_location": {
+      "column": 33,
+      "row": 37
+    },
+    "filename": "C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory Bionic\\Codebase UI Updation\\test_synchronized_deployment.py",
+    "fix": null,
+    "location": {
+      "column": 13,
+      "row": 37
+    },
+    "message": "Possible hardcoded password assigned to argument: \"app_token\"",
+    "name": "hardcoded-password-argument",
+    "noqa_row": 37,
+    "severity": "error",
+    "url": "https://docs.astral.sh/ruff/rules/hardcoded-password-argument"
+  },
+  {
+    "cell": null,
+    "code": "S106",
+    "end_location": {
+      "column": 50,
+      "row": 39
+    },
+    "filename": "C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory Bionic\\Codebase UI Updation\\test_synchronized_deployment.py",
+    "fix": null,
+    "location": {
+      "column": 13,
+      "row": 39
+    },
+    "message": "Possible hardcoded password assigned to argument: \"bootstrap_password\"",
+    "name": "hardcoded-password-argument",
+    "noqa_row": 39,
+    "severity": "error",
+    "url": "https://docs.astral.sh/ruff/rules/hardcoded-password-argument"
+  },
+  {
+    "cell": null,
+    "code": "S106",
+    "end_location": {
+      "column": 33,
+      "row": 45
+    },
+    "filename": "C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory Bionic\\Codebase UI Updation\\test_synchronized_deployment.py",
+    "fix": null,
+    "location": {
+      "column": 13,
+      "row": 45
+    },
+    "message": "Possible hardcoded password assigned to argument: \"app_token\"",
+    "name": "hardcoded-password-argument",
+    "noqa_row": 45,
+    "severity": "error",
+    "url": "https://docs.astral.sh/ruff/rules/hardcoded-password-argument"
+  },
+  {
+    "cell": null,
+    "code": "S106",
+    "end_location": {
+      "column": 50,
+      "row": 47
+    },
+    "filename": "C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory Bionic\\Codebase UI Updation\\test_synchronized_deployment.py",
+    "fix": null,
+    "location": {
+      "column": 13,
+      "row": 47
+    },
+    "message": "Possible hardcoded password assigned to argument: \"bootstrap_password\"",
+    "name": "hardcoded-password-argument",
+    "noqa_row": 47,
+    "severity": "error",
+    "url": "https://docs.astral.sh/ruff/rules/hardcoded-password-argument"
+  },
+  {
+    "cell": null,
+    "code": "S105",
+    "end_location": {
+      "column": 48,
+      "row": 127
+    },
+    "filename": "C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory Bionic\\Codebase UI Updation\\test_synchronized_deployment.py",
+    "fix": null,
+    "location": {
+      "column": 42,
+      "row": 127
+    },
+    "message": "Possible hardcoded password assigned to: \"token\"",
+    "name": "hardcoded-password-string",
+    "noqa_row": 127,
+    "severity": "error",
+    "url": "https://docs.astral.sh/ruff/rules/hardcoded-password-string"
+  },
+  {
+    "cell": null,
+    "code": "S105",
+    "end_location": {
+      "column": 48,
+      "row": 334
+    },
+    "filename": "C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory Bionic\\Codebase UI Updation\\test_synchronized_deployment.py",
+    "fix": null,
+    "location": {
+      "column": 42,
+      "row": 334
+    },
+    "message": "Possible hardcoded password assigned to: \"token\"",
+    "name": "hardcoded-password-string",
+    "noqa_row": 334,
+    "severity": "error",
+    "url": "https://docs.astral.sh/ruff/rules/hardcoded-password-string"
+  },
+  {
+    "cell": null,
+    "code": "S110",
+    "end_location": {
+      "column": 9,
+      "row": 19
+    },
+    "filename": "C:\\Users\\PwC\\Desktop\\Automation Projects\\Advisory Bionic\\Codebase UI Updation\\worker_main.py",
+    "fix": null,
+    "location": {
+      "column": 1,
+      "row": 18
+    },
+    "message": "`try`-`except`-`pass` detected, consider logging the exception",
+    "name": "try-except-pass",
+    "noqa_row": 18,
+    "severity": "error",
+    "url": "https://docs.astral.sh/ruff/rules/try-except-pass"
+  }
+]

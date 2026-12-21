@@ -21,4 +21,8 @@ RUN useradd --create-home --uid 10001 aiworker
 USER aiworker
 
 EXPOSE 8090
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+    CMD python -c "import socket; s = socket.create_connection(('127.0.0.1', 8090), timeout=3); s.close()" || exit 1
+
 CMD ["python", "-m", "src.ai_worker", "--http", "--host", "0.0.0.0", "--port", "8090"]

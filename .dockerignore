@@ -9,5 +9,14 @@ dist
 pyinstaller_work
 logs
 reports
-data/cache
+data/
+*.xlsx
+*.docx
+*.exe
+*.zip
+config.json
+trivy-report.json
 .env
+.env.*
+build/
+templates/

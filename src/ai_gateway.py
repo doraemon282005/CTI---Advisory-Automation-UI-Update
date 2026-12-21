@@ -72,6 +72,40 @@ def scrub_confidential_text(
     return out
 
 
+_CRITICAL_OVERRIDE_RE = re.compile(
+    r"\b(?:cisa\s+kev|known\s+exploited|actively\s+exploited|in\s+the\s+wild|zero[- ]day|0[- ]day)\b",
+    re.IGNORECASE,
+)
+
+
+def wrap_untrusted_content(text: str) -> str:
+    """Delimit untrusted external advisory text and neutralize closing-tag injection attempts."""
+    cleaned = str(text or "").replace("</untrusted_advisory>", "[escaped_tag]")
+    return "<untrusted_advisory>\n%s\n</untrusted_advisory>" % cleaned
+
+
+def enforce_severity_guardrail(source_text: str, predicted_severity: str, cvss_score: Any = None) -> str:
+    """Prevent LLM prompt injection from downgrading critical/high exploited vulnerabilities."""
+    sev = str(predicted_severity or "UNASSESSED").strip().upper()
+    rank = {"UNASSESSED": 0, "INFORMATIONAL": 1, "LOW": 2, "MEDIUM": 3, "HIGH": 4, "CRITICAL": 5}
+    floor = "UNASSESSED"
+    try:
+        raw = str(cvss_score or "").replace("(Base)", "").strip()
+        if raw:
+            score = float(raw)
+            if score >= 9.0:
+                floor = "CRITICAL"
+            elif score >= 7.0:
+                floor = "HIGH"
+    except ValueError:
+        pass
+    if _CRITICAL_OVERRIDE_RE.search(str(source_text or "")):
+        floor = "CRITICAL"
+    if rank.get(floor, 0) > rank.get(sev, 0):
+        return floor
+    return sev
+
+
 class AIConfigView:
     """Minimal read-only configuration slice containing ONLY LLM provider settings (zero workspace/asset paths)."""
 

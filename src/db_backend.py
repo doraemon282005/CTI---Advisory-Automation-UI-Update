@@ -84,6 +84,7 @@ CREATE TABLE IF NOT EXISTS sessions (
     role TEXT NOT NULL,
     active_org_id TEXT NOT NULL DEFAULT 'vil',
     expires_at REAL NOT NULL,
+    last_seen_at REAL NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE TABLE IF NOT EXISTS organizations (
@@ -175,6 +176,33 @@ CREATE TABLE IF NOT EXISTS distributed_jobs (
     cancel_requested INTEGER NOT NULL DEFAULT 0,
     updated_at REAL NOT NULL
 );
+CREATE TABLE IF NOT EXISTS continuous_learning_state (
+    org_id TEXT PRIMARY KEY,
+    state_json TEXT NOT NULL DEFAULT '{}',
+    version INTEGER NOT NULL DEFAULT 1,
+    updated_by TEXT NOT NULL DEFAULT 'system',
+    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS worker_runs (
+    org_id TEXT NOT NULL,
+    run_date TEXT NOT NULL,
+    status TEXT NOT NULL,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    last_error TEXT NOT NULL DEFAULT '',
+    next_retry_at REAL NOT NULL DEFAULT 0,
+    started_at TEXT NOT NULL DEFAULT '',
+    finished_at TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY (org_id, run_date)
+);
+CREATE TABLE IF NOT EXISTS schema_migrations (
+    version INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    applied_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_advisories_org_date ON advisories (org_id, scan_date);
+CREATE INDEX IF NOT EXISTS idx_jobs_org_updated ON distributed_jobs (org_id, updated_at);
+CREATE INDEX IF NOT EXISTS idx_audit_ts ON audit_log (ts);
+CREATE INDEX IF NOT EXISTS idx_sessions_expires ON sessions (expires_at);
 """
 
 _PG_TABLES = _SQLITE_TABLES.replace(
@@ -186,66 +214,142 @@ _PG_TABLES = _SQLITE_TABLES.replace(
 class SyncDatabase:
     """Thread-safe PostgreSQL / SQLite database facade for multi-user synchronized deployment."""
 
-    def __init__(self, db_url: str):
+    def __init__(self, db_url: str, *, min_pool_size: int = 2, max_pool_size: int = 12):
         self.db_url = str(db_url or "").strip()
         self.is_pg = is_postgres_url(self.db_url)
         self._lock = threading.RLock()
+        self._tx_local = threading.local()
         self._pg_driver = None
+        self._pg_pool = None
+        self._min_pool_size = max(1, int(min_pool_size))
+        self._max_pool_size = max(self._min_pool_size, int(max_pool_size))
         if self.is_pg:
-            self._conn = self._connect_pg(self.db_url)
+            self._pg_pool = self._init_pg_pool(self.db_url)
+            self._conn = self._connect_pg(self.db_url) if self._pg_pool is None else None
         else:
             path = _sqlite_path_from_url(self.db_url)
             if path != ":memory:":
                 Path(path).parent.mkdir(parents=True, exist_ok=True)
-            self._conn = sqlite3.connect(path, timeout=10.0, check_same_thread=False)
+            self._conn = sqlite3.connect(path, timeout=15.0, check_same_thread=False)
             self._conn.row_factory = sqlite3.Row
-            self._conn.execute("PRAGMA busy_timeout=10000;")
+            self._conn.execute("PRAGMA busy_timeout=15000;")
             self._conn.execute("PRAGMA journal_mode=WAL;")
             self._conn.execute("PRAGMA synchronous=NORMAL;")
+            self._conn.execute("PRAGMA foreign_keys=ON;")
         self.init_schema()
 
-    def _connect_pg(self, url: str):
+    def _init_pg_pool(self, url: str):
+        safe_url = normalize_postgres_url(url)
+        try:
+            from psycopg.rows import dict_row
+            from psycopg_pool import ConnectionPool
+
+            self._pg_driver = "psycopg"
+            return ConnectionPool(
+                conninfo=safe_url,
+                min_size=self._min_pool_size,
+                max_size=self._max_pool_size,
+                kwargs={"row_factory": dict_row, "autocommit": False},
+                open=True,
+            )
+        except ImportError:
+            return None
+
+    def _connect_pg(self, url: str, *, autocommit: bool = False):
         safe_url = normalize_postgres_url(url)
         try:
             import psycopg
             from psycopg.rows import dict_row
 
             self._pg_driver = "psycopg"
-            return psycopg.connect(safe_url, row_factory=dict_row, autocommit=False)
+            return psycopg.connect(safe_url, row_factory=dict_row, autocommit=autocommit)
         except ImportError:
             import psycopg2
             import psycopg2.extras
 
             self._pg_driver = "psycopg2"
             conn = psycopg2.connect(safe_url)
-            conn.autocommit = False
+            conn.autocommit = autocommit
             return conn
+
+    @contextmanager
+    def _pg_conn(self):
+        tx_conn = getattr(self._tx_local, "conn", None)
+        if tx_conn is not None:
+            yield tx_conn
+            return
+        if self._pg_pool is not None:
+            with self._pg_pool.connection() as conn:
+                yield conn
+        else:
+            with self._lock:
+                self._ensure_pg_conn()
+                yield self._conn
 
     def _adapt_sql(self, sql: str) -> str:
         return sql.replace("?", "%s") if self.is_pg else sql
 
     def init_schema(self) -> None:
-        with self._lock:
-            if self.is_pg:
-                cur = self._conn.cursor()
+        if self.is_pg:
+            with self._pg_conn() as conn:
+                cur = conn.cursor()
                 for stmt in _PG_TABLES.split(";"):
                     s = stmt.strip()
                     if s:
                         cur.execute(s)
-                self._conn.commit()
-            else:
+                # Ensure sessions.last_seen_at exists on upgraded databases
+                cur.execute(
+                    "ALTER TABLE sessions ADD COLUMN IF NOT EXISTS last_seen_at DOUBLE PRECISION NOT NULL DEFAULT 0"
+                )
+                cur.execute(
+                    "INSERT INTO schema_migrations (version, name) VALUES (1, 'base_schema') ON CONFLICT DO NOTHING"
+                )
+                cur.execute(
+                    "INSERT INTO schema_migrations (version, name) VALUES (2, 'continuous_learning_and_indexes') ON CONFLICT DO NOTHING"
+                )
+                cur.execute(
+                    "INSERT INTO schema_migrations (version, name) VALUES (3, 'sessions_last_seen_at') ON CONFLICT DO NOTHING"
+                )
+                cur.execute(
+                    "INSERT INTO schema_migrations (version, name) VALUES (4, 'worker_runs') ON CONFLICT DO NOTHING"
+                )
+                conn.commit()
+        else:
+            with self._lock:
                 self._conn.executescript(_SQLITE_TABLES)
+                cols = {r[1] for r in self._conn.execute("PRAGMA table_info(sessions)").fetchall()}
+                if "last_seen_at" not in cols:
+                    self._conn.execute("ALTER TABLE sessions ADD COLUMN last_seen_at REAL NOT NULL DEFAULT 0")
+                self._conn.execute(
+                    "INSERT OR IGNORE INTO schema_migrations (version, name) VALUES (1, 'base_schema')"
+                )
+                self._conn.execute(
+                    "INSERT OR IGNORE INTO schema_migrations (version, name) VALUES (2, 'continuous_learning_and_indexes')"
+                )
+                self._conn.execute(
+                    "INSERT OR IGNORE INTO schema_migrations (version, name) VALUES (3, 'sessions_last_seen_at')"
+                )
+                self._conn.execute(
+                    "INSERT OR IGNORE INTO schema_migrations (version, name) VALUES (4, 'worker_runs')"
+                )
                 self._conn.commit()
 
     def close(self) -> None:
         with self._lock:
-            try:
-                self._conn.close()
-            except Exception:
-                pass
+            if self._pg_pool is not None:
+                try:
+                    self._pg_pool.close()
+                except Exception:
+                    pass
+                self._pg_pool = None
+            if self._conn is not None:
+                try:
+                    self._conn.close()
+                except Exception:
+                    pass
 
     def _ensure_pg_conn(self) -> None:
-        if not self.is_pg:
+        if not self.is_pg or self._pg_pool is not None:
             return
         try:
             cur = self._conn.cursor()
@@ -260,6 +364,31 @@ class SyncDatabase:
 
     @contextmanager
     def transaction(self) -> Iterator[None]:
+        if self.is_pg and self._pg_pool is not None:
+            depth = int(getattr(self._tx_local, "depth", 0))
+            if depth > 0:
+                self._tx_local.depth = depth + 1
+                try:
+                    yield
+                finally:
+                    self._tx_local.depth = depth
+                return
+            with self._pg_pool.connection() as conn:
+                self._tx_local.conn = conn
+                self._tx_local.depth = 1
+                try:
+                    yield
+                    conn.commit()
+                except Exception:
+                    try:
+                        conn.rollback()
+                    except Exception:
+                        pass
+                    raise
+                finally:
+                    self._tx_local.conn = None
+                    self._tx_local.depth = 0
+            return
         with self._lock:
             self._ensure_pg_conn()
             try:
@@ -273,24 +402,25 @@ class SyncDatabase:
                 raise
 
     def execute(self, sql: str, params: Sequence[Any] = ()) -> int:
-        with self._lock:
-            self._ensure_pg_conn()
-            adapted = self._adapt_sql(sql)
-            if self.is_pg:
-                cur = self._conn.cursor()
+        adapted = self._adapt_sql(sql)
+        if self.is_pg:
+            in_tx = int(getattr(self._tx_local, "depth", 0)) > 0
+            with self._pg_conn() as conn:
+                cur = conn.cursor()
                 cur.execute(adapted, tuple(params))
-                self._conn.commit()
+                if not in_tx:
+                    conn.commit()
                 return int(cur.rowcount or 0)
+        with self._lock:
             cur = self._conn.execute(adapted, tuple(params))
             self._conn.commit()
             return int(cur.rowcount or 0)
 
     def fetchone(self, sql: str, params: Sequence[Any] = ()) -> Optional[Dict[str, Any]]:
-        with self._lock:
-            self._ensure_pg_conn()
-            adapted = self._adapt_sql(sql)
-            if self.is_pg:
-                cur = self._conn.cursor()
+        adapted = self._adapt_sql(sql)
+        if self.is_pg:
+            with self._pg_conn() as conn:
+                cur = conn.cursor()
                 cur.execute(adapted, tuple(params))
                 row = cur.fetchone()
                 if row is None:
@@ -299,15 +429,15 @@ class SyncDatabase:
                     return dict(row)
                 cols = [d[0] for d in cur.description]
                 return dict(zip(cols, row))
+        with self._lock:
             row = self._conn.execute(adapted, tuple(params)).fetchone()
             return dict(row) if row is not None else None
 
     def fetchall(self, sql: str, params: Sequence[Any] = ()) -> List[Dict[str, Any]]:
-        with self._lock:
-            self._ensure_pg_conn()
-            adapted = self._adapt_sql(sql)
-            if self.is_pg:
-                cur = self._conn.cursor()
+        adapted = self._adapt_sql(sql)
+        if self.is_pg:
+            with self._pg_conn() as conn:
+                cur = conn.cursor()
                 cur.execute(adapted, tuple(params))
                 rows = cur.fetchall()
                 if not rows:
@@ -316,6 +446,7 @@ class SyncDatabase:
                     return [dict(r) for r in rows]
                 cols = [d[0] for d in cur.description]
                 return [dict(zip(cols, r)) for r in rows]
+        with self._lock:
             rows = self._conn.execute(adapted, tuple(params)).fetchall()
             return [dict(r) for r in rows]
 
@@ -507,22 +638,29 @@ class SyncDatabase:
 
     @contextmanager
     def org_advisory_lock(self, org_id: str) -> Iterator[None]:
-        """Acquire a cluster-wide advisory mutex on PostgreSQL (no-op on SQLite where file lock applies)."""
+        """Acquire a cluster-wide advisory mutex on a DEDICATED PostgreSQL connection.
+
+        Using a dedicated autocommit connection prevents blocking unrelated pooled queries
+        and avoids silently dropping session-level locks if a shared connection reconnects.
+        """
         if not self.is_pg:
             yield
             return
-        with self._lock:
-            self._ensure_pg_conn()
-            cur = self._conn.cursor()
+        lock_conn = self._connect_pg(self.db_url, autocommit=True)
+        try:
+            cur = lock_conn.cursor()
             cur.execute("SELECT pg_advisory_lock(hashtext(%s))", (str(org_id or "vil"),))
+            yield
+        finally:
             try:
-                yield
-            finally:
-                try:
-                    cur2 = self._conn.cursor()
-                    cur2.execute("SELECT pg_advisory_unlock(hashtext(%s))", (str(org_id or "vil"),))
-                except Exception:
-                    pass
+                cur2 = lock_conn.cursor()
+                cur2.execute("SELECT pg_advisory_unlock(hashtext(%s))", (str(org_id or "vil"),))
+            except Exception:
+                pass
+            try:
+                lock_conn.close()
+            except Exception:
+                pass
 
     def record_published_advisories(
         self,
@@ -677,28 +815,30 @@ class SyncDatabase:
             "logs": logs,
         }
 
-    # -- Internal tx helpers (caller holds self._lock) ---------------------
+    # -- Internal tx helpers (caller holds self.transaction()) -------------
     def _exec_in_tx(self, sql: str, params: Sequence[Any]) -> int:
         adapted = self._adapt_sql(sql)
         if self.is_pg:
-            cur = self._conn.cursor()
-            cur.execute(adapted, tuple(params))
-            return int(cur.rowcount or 0)
+            with self._pg_conn() as conn:
+                cur = conn.cursor()
+                cur.execute(adapted, tuple(params))
+                return int(cur.rowcount or 0)
         cur = self._conn.execute(adapted, tuple(params))
         return int(cur.rowcount or 0)
 
     def _fetchone_in_tx(self, sql: str, params: Sequence[Any]) -> Optional[Dict[str, Any]]:
         adapted = self._adapt_sql(sql)
         if self.is_pg:
-            cur = self._conn.cursor()
-            cur.execute(adapted, tuple(params))
-            row = cur.fetchone()
-            if row is None:
-                return None
-            if isinstance(row, dict):
-                return dict(row)
-            cols = [d[0] for d in cur.description]
-            return dict(zip(cols, row))
+            with self._pg_conn() as conn:
+                cur = conn.cursor()
+                cur.execute(adapted, tuple(params))
+                row = cur.fetchone()
+                if row is None:
+                    return None
+                if isinstance(row, dict):
+                    return dict(row)
+                cols = [d[0] for d in cur.description]
+                return dict(zip(cols, row))
         row = self._conn.execute(adapted, tuple(params)).fetchone()
         return dict(row) if row is not None else None
 
@@ -706,6 +846,113 @@ class SyncDatabase:
 # ---------------------------------------------------------------------------
 # Authenticated Encryption Helper for Multi-Node Org Secrets
 # ---------------------------------------------------------------------------
+    def get_learning_state(self, org_id: str) -> Optional[Dict[str, Any]]:
+        row = self.fetchone(
+            "SELECT state_json, version, updated_by, updated_at FROM continuous_learning_state WHERE org_id = ?",
+            (str(org_id or "vil"),),
+        )
+        if not row:
+            return None
+        try:
+            payload = json.loads(row.get("state_json") or "{}")
+        except Exception:
+            payload = {}
+        return {
+            "state": payload,
+            "version": int(row.get("version") or 1),
+            "updated_by": row.get("updated_by") or "",
+            "updated_at": row.get("updated_at") or "",
+        }
+
+    def save_learning_state(self, org_id: str, state: Dict[str, Any], actor: str = "system") -> int:
+        oid = str(org_id or "vil")
+        encoded = json.dumps(state, ensure_ascii=False)
+        now_s = datetime.now().isoformat(timespec="seconds")
+        with self.transaction():
+            existing = self.fetchone(
+                "SELECT version FROM continuous_learning_state WHERE org_id = ?",
+                (oid,),
+            )
+            if existing:
+                next_ver = int(existing.get("version") or 1) + 1
+                self.execute(
+                    "UPDATE continuous_learning_state SET state_json = ?, version = ?, updated_by = ?, updated_at = ? WHERE org_id = ?",
+                    (encoded, next_ver, str(actor or "system"), now_s, oid),
+                )
+                return next_ver
+            self.execute(
+                "INSERT INTO continuous_learning_state (org_id, state_json, version, updated_by, updated_at) VALUES (?,?,?,?,?)",
+                (oid, encoded, 1, str(actor or "system"), now_s),
+            )
+            return 1
+
+
+    def delete_learning_state(self, org_id: str) -> None:
+        self.execute(
+            "DELETE FROM continuous_learning_state WHERE org_id = ?",
+            (str(org_id or "vil"),),
+        )
+
+    # -- Persistent Worker Schedule & Retry State -------------------------
+    def get_worker_run(self, org_id: str, run_date: str) -> Optional[Dict[str, Any]]:
+        return self.fetchone(
+            "SELECT org_id, run_date, status, attempts, last_error, next_retry_at, started_at, finished_at "
+            "FROM worker_runs WHERE org_id = ? AND run_date = ?",
+            (str(org_id or "vil"), str(run_date)),
+        )
+
+    def record_worker_run(
+        self,
+        org_id: str,
+        run_date: str,
+        status: str,
+        *,
+        attempts: int = 1,
+        last_error: str = "",
+        next_retry_at: float = 0.0,
+        started_at: str = "",
+        finished_at: str = "",
+    ) -> None:
+        oid = str(org_id or "vil")
+        rdate = str(run_date)
+        with self.transaction():
+            existing = self.fetchone(
+                "SELECT 1 FROM worker_runs WHERE org_id = ? AND run_date = ?",
+                (oid, rdate),
+            )
+            if existing:
+                self.execute(
+                    "UPDATE worker_runs SET status = ?, attempts = ?, last_error = ?, next_retry_at = ?, "
+                    "started_at = ?, finished_at = ? WHERE org_id = ? AND run_date = ?",
+                    (status, int(attempts), str(last_error)[:500], float(next_retry_at), started_at, finished_at, oid, rdate),
+                )
+            else:
+                self.execute(
+                    "INSERT INTO worker_runs (org_id, run_date, status, attempts, last_error, next_retry_at, started_at, finished_at) "
+                    "VALUES (?,?,?,?,?,?,?,?)",
+                    (oid, rdate, status, int(attempts), str(last_error)[:500], float(next_retry_at), started_at, finished_at),
+                )
+
+    def get_metrics_snapshot(self) -> Dict[str, Any]:
+        """Return lightweight aggregate counters for Prometheus /metrics scraping."""
+        def _count(table: str, where: str = "") -> int:
+            sql = f"SELECT COUNT(*) AS n FROM {table}" + (f" WHERE {where}" if where else "")
+            row = self.fetchone(sql)
+            return int((row or {}).get("n") or 0)
+
+        return {
+            "users_total": _count("users"),
+            "sessions_active": _count("sessions", "expires_at > %s" % time.time()),
+            "orgs_total": _count("organizations"),
+            "advisories_total": _count("advisories"),
+            "published_total": _count("published_advisories"),
+            "jobs_running": _count("distributed_jobs", "status = 'running'"),
+            "audit_events_total": _count("audit_log"),
+            "worker_runs_failed": _count("worker_runs", "status = 'failed'"),
+            "learning_orgs": _count("continuous_learning_state"),
+        }
+
+
 def _derive_key(master_secret: str) -> bytes:
     return hashlib.sha256(str(master_secret or "").encode("utf-8")).digest()
 

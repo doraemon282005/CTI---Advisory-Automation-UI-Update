@@ -159,7 +159,12 @@ class DesktopBackendTests(unittest.TestCase):
         old_kr = keyring.get_keyring()
         keyring.set_keyring(mem)
         try:
-            app = create_app(workspace_dir=self.ws, defaults_dir=BASE_DIR, app_token="secret-tok")
+            app = create_app(
+                workspace_dir=self.ws,
+                defaults_dir=BASE_DIR,
+                app_token="secret-tok",
+                bootstrap_password="TestDesktop!Pass#2026",
+            )
             client = TestClient(app)
 
             # Health is accessible without token

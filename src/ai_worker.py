@@ -63,7 +63,16 @@ def handle_request(req: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def _serve_http(host: str, port: int) -> None:
+    max_body_bytes = 2 * 1024 * 1024
     expected_token = os.environ.get("CTI_AI_GATEWAY_TOKEN", "").strip()
+    is_loopback = host in ("127.0.0.1", "localhost", "::1")
+    if not is_loopback and (
+        not expected_token or expected_token.lower().startswith(("change_me", "your_", "replace_with"))
+    ):
+        raise RuntimeError(
+            "CTI_AI_GATEWAY_TOKEN must be set to a strong secret when binding AI gateway to non-loopback host %s."
+            % host
+        )
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, fmt, *args):  # pragma: no cover
@@ -94,8 +103,22 @@ def _serve_http(host: str, port: int) -> None:
                 if not hmac.compare_digest(got, expected_token):
                     self._send_json(403, {"error": "forbidden"})
                     return
-            length = int(self.headers.get("Content-Length") or 0)
-            req = json.loads(self.rfile.read(length).decode("utf-8"))
+            try:
+                length = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                self._send_json(400, {"error": "invalid_content_length"})
+                return
+            if length < 0 or length > max_body_bytes:
+                self._send_json(413, {"error": "payload_too_large"})
+                return
+            try:
+                req = json.loads(self.rfile.read(length).decode("utf-8"))
+            except (UnicodeDecodeError, json.JSONDecodeError):
+                self._send_json(400, {"error": "invalid_json"})
+                return
+            if not isinstance(req, dict):
+                self._send_json(400, {"error": "expected_json_object"})
+                return
             try:
                 out = handle_request(req)
                 self._send_json(200, out)
@@ -109,7 +132,7 @@ def _serve_http(host: str, port: int) -> None:
 def main() -> int:
     parser = argparse.ArgumentParser(description="Zero-asset isolated CTI AI worker")
     parser.add_argument("--http", action="store_true", help="Run as an HTTP microservice container")
-    parser.add_argument("--host", default="0.0.0.0")
+    parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8090)
     args = parser.parse_args()
     if args.http:

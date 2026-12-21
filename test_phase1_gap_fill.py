@@ -197,7 +197,7 @@ class Phase1GapFillTests(unittest.TestCase):
             self.assertEqual(len(users), 8)  # 1 admin + 7 analysts
             sess = auth.authenticate("admin", "InitPassword!99")
             self.assertTrue(sess["user"]["must_change_password"])
-            auth.change_password("admin", "NewAdminPass!2026", current_password="InitPassword!99")
+            auth.change_password("admin", "VaultGuard!2026", current_password="InitPassword!99")
             with self.assertRaises(ValueError):
                 auth.update_user("admin", disabled=True)  # last active admin protection
 
