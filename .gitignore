@@ -1,47 +1,45 @@
-
 # Python
-#__pycache__/
-#*.py[cod]
-#*$py.class
-#.pytest_cache/
-#.coverage
-#htmlcov/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.coverage
+htmlcov/
 
 # Virtual environments
-#.venv/
-#venv/
-#env/
-#ENV/
+.venv/
+venv/
+env/
+ENV/
 
 # Secrets
-#/config.json
-#.env
-#.env.*
-#!.env.example
-#secrets.*
-#*.pem
-#*.key
-#*.p12
+/config.json
+.env
+.env.*
+!.env.example
+secrets.*
+*.pem
+*.key
+*.p12
 
 # Data & outputs (proprietary inventory/templates are never committed)
-#*.xlsx
-#/reports/
-#/data/
-#/logs/
-#*.db
-#*.sqlite
-#*.sqlite3
-#*.log
+*.xlsx
+/reports/
+/data/
+/logs/
+*.db
+*.sqlite
+*.sqlite3
+*.log
 
 # IDE / OS
-#.vscode/
-#.idea/
-#.DS_Store
-#Thumbs.db
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
 
 # Desktop UI & packaging artifacts
-#app_ui/node_modules/
-#app_ui/dist/
-#build/pyinstaller_work/
-#dist/
-
+app_ui/node_modules/
+app_ui/dist/
+build/pyinstaller_work/
+dist/
