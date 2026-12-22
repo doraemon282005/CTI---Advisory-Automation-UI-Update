@@ -263,6 +263,17 @@ def _bullets(items: Sequence[str], limit: Optional[int] = None) -> str:
     return "\n".join("\u2022 " + i for i in items)
 
 
+def _numbered(items: Sequence[str], limit: Optional[int] = None) -> str:
+    clean = [
+        re.sub(r"^\s*(?:\d+[.)]\s*|[-*\u2022]\s*)", "", str(i)).strip()
+        for i in items
+        if str(i).strip()
+    ]
+    if limit is not None:
+        clean = clean[:limit]
+    return "\n".join("%d. %s" % (idx + 1, item) for idx, item in enumerate(clean))
+
+
 # ---------------------------------------------------------------------------
 # Exporter
 # ---------------------------------------------------------------------------
@@ -1277,8 +1288,16 @@ class ExcelExporter:
         severity = (_txt(record.get("severity")) or "UNASSESSED").upper()
         sev_text = "%s (CVSS %s)" % (severity, ("%.1f" % score) if score is not None else "N/A")
         details = []
+        impact_txt = _txt(record.get("impact_summary")).strip()
+        if impact_txt:
+            details.append("Impact: %s" % impact_txt)
+        scenario_txt = _txt(record.get("attack_scenarios")).strip()
+        if not scenario_txt and (metric.get("vector") or record.get("attack_vector")):
+            scenario_txt = "Exploitable via CVSS vector %s" % (metric.get("vector") or record.get("attack_vector"))
+        if scenario_txt:
+            details.append("Attack Scenarios: %s" % scenario_txt)
         if record.get("affected_versions"):
-            details.extend(s for s in re.split(r"\s*;\s*|\n", _txt(record["affected_versions"])) if s.strip())
+            details.extend("Affected Version: %s" % s for s in re.split(r"\s*;\s*|\n", _txt(record["affected_versions"])) if s.strip())
         for cve in cve_list(record.get("cve_details")):
             m = (record.get("cve_metrics") or {}).get(cve) or {}
             details.append("%s — CVSS %s %s%s" % (cve, m.get("score", "N/A"), m.get("vector", ""), " · CISA KEV (known exploited)" if m.get("kev") else ""))
@@ -1294,8 +1313,11 @@ class ExcelExporter:
         toolkit.append("Firewall / WAF: confirm management interfaces are not internet-exposed")
         if metric.get("kev"):
             toolkit.append("CISA KEV listed — treat remediation as priority")
-        products = [p for p in re.split(r"\s*;\s*|\n", _txt(record.get("affected_products"))) if p.strip()] or [self._matched_component(record)]
-        reco = unique_sentences(split_sentences(_txt(record.get("recommendation")) or RECOMMENDATION_FALLBACK))
+        raw_products = [p for p in re.split(r"\s*;\s*|\n", _txt(record.get("affected_products"))) if p.strip()] or [self._matched_component(record)]
+        ver_note = _txt(record.get("affected_versions")).strip() or "Not specified in source"
+        products = ["%s (Affected Versions: %s)" % (p, ver_note) for p in raw_products if p]
+        raw_reco_lines = [s for ln in re.split(r"\n+", _txt(record.get("recommendation")) or RECOMMENDATION_FALLBACK) for s in split_sentences(ln)]
+        reco = unique_sentences([re.sub(r"^\s*(?:\d+[.)]\s*|[-*\u2022]\s*)", "", s).strip() for s in raw_reco_lines if s.strip()])
         iocs = record.get("iocs") or []
         if isinstance(iocs, str):
             iocs = [i for i in iocs.splitlines() if i.strip()]
@@ -1385,7 +1407,7 @@ class ExcelExporter:
         self._set_by_label_or_coord(ws, labels, ("toolkit", "detection"), "B14", _bullets(f["toolkit"], 8))
         self._set_by_label_or_coord(ws, labels, ("affected products", "exposure"), "B16", _bullets(f["products"]))
         self._set_by_label_or_coord(ws, labels, ("iocs", "indicators"), "B19", _bullets(f["iocs"], 20) or "No IOCs published by the source(s).")
-        self._set_by_label_or_coord(ws, labels, ("recommendation",), "B20", _bullets(f["recommendation"], 6))
+        self._set_by_label_or_coord(ws, labels, ("recommendation",), "B20", _numbered(f["recommendation"], 8))
         self._set_by_label_or_coord(ws, labels, ("links", "references"), "B21", "\n".join(f["links"]))
         if record is not None:
             self._append_footer_blocks(ws, f, record, include_iocs_block=True)
@@ -1398,7 +1420,7 @@ class ExcelExporter:
         self._set_by_label_or_coord(ws, labels, ("toolkit",), "B6", _bullets(f["toolkit"], 8))
         self._set_by_label_or_coord(ws, labels, ("severity",), "B7", f["severity"])
         self._set_by_label_or_coord(ws, labels, ("affected products details", "affected products", "details"), "B8", _bullets(f["products"] + f["details"], 12))
-        self._set_by_label_or_coord(ws, labels, ("recommendation",), "B9", _bullets(f["recommendation"], 6))
+        self._set_by_label_or_coord(ws, labels, ("recommendation",), "B9", _numbered(f["recommendation"], 8))
         self._set_by_label_or_coord(ws, labels, ("links", "references"), "B10", "\n".join(f["links"]))
         if record is not None:
             self._append_footer_blocks(ws, f, record, include_iocs_block=True)
@@ -1483,7 +1505,7 @@ class ExcelExporter:
             ws.cell(row=r, column=3, value="%.1f" % score if score is not None else "")
             ws.cell(row=r, column=4, value=_known_metric_text(m.get("av_type") or record.get("av_type")))
             ws.cell(row=r, column=5, value="%.1f" % score if score is not None else "")
-        self._set(ws, "B%d" % rec_row, _bullets(f["recommendation"], 6))
+        self._set(ws, "B%d" % rec_row, _numbered(f["recommendation"], 8))
         self._set(ws, "B%d" % ref_row, "\n".join(f["links"]))
         self._append_footer_blocks(ws, f, record, include_iocs_block=True)
 

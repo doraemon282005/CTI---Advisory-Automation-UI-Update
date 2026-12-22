@@ -1,9 +1,11 @@
 """Service layer with strict per-org isolation, membership RBAC checks, and pipeline orchestration."""
 from __future__ import annotations
 
+import hashlib
 import inspect
 import logging
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -13,7 +15,7 @@ from typing import Any, Dict, List, Optional
 import requests
 
 from src.config import BASE_DIR, Config, get_default_app_data_dir
-from src.db_backend import ConcurrencyConflictError, SyncDatabase
+from src.db_backend import ConcurrencyConflictError, SyncDatabase, resolve_database_url
 from src.diagnostics import run_check
 from src.excel_exporter import ExcelExporter
 from src.inoreader_client import InoreaderClient
@@ -264,7 +266,7 @@ class DesktopAppState:
         self.bootstrap_password = bootstrap_password
         self.defaults_dir = Path(defaults_dir).resolve() if defaults_dir is not None else None
         self.secrets_store_factory = secrets_store_factory
-        self._explicit_db_url = (db_url or os.environ.get("CTI_DATABASE_URL") or "").strip()
+        self._explicit_db_url = resolve_database_url(db_url)
         self.auth: Optional[AuthStore] = None
 
         if app_data_dir is not None:
@@ -305,7 +307,37 @@ class DesktopAppState:
             ws = get_org_dir(clean_id, app_data_dir=self.app_data_dir)
         if not (ws / ".org_meta.json").exists():
             bootstrap_org_workspace(clean_id, ws, defaults_dir=self.defaults_dir)
+        self._hydrate_org_files_from_db(clean_id, ws)
         return ws
+
+    def _hydrate_org_files_from_db(self, org_id: str, ws: Path) -> None:
+        """Restore persisted org workspace files (Excel/Word/config.json) onto ephemeral local disk."""
+        if self.sync_db is None or not hasattr(self.sync_db, "list_org_files"):
+            return
+        try:
+            items = self.sync_db.list_org_files(org_id)
+        except Exception as exc:
+            logger.debug("Org file hydration skipped (%s): %s", org_id, exc)
+            return
+        for item in items:
+            try:
+                target = resolve_within_root(ws, item["rel_path"])
+                raw: bytes = item["content"]
+                if target.exists() and hashlib.sha256(target.read_bytes()).hexdigest() == item.get("sha256"):
+                    continue
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(raw)
+            except Exception as exc:
+                logger.warning("Failed to hydrate org file %s/%s: %s", org_id, item.get("rel_path"), exc)
+
+    def _persist_org_file_to_db(self, org_id: str, file_key: str, path: Path, ws: Path, actor: str) -> None:
+        if self.sync_db is None or not hasattr(self.sync_db, "save_org_file") or not path.is_file():
+            return
+        try:
+            rel = path.resolve().relative_to(ws.resolve()).as_posix()
+            self.sync_db.save_org_file(org_id, file_key, rel, path.read_bytes(), actor=actor)
+        except Exception as exc:
+            logger.warning("Failed to persist org file %s/%s to DB: %s", org_id, file_key, exc)
 
     def get_secrets_store(self, org_id: str, ws_dir: Optional[Path] = None) -> SecretsStore:
         target_ws = ws_dir or self.get_org_workspace(org_id)
@@ -549,6 +581,8 @@ class DesktopService:
                     original_filename=filename,
                     defaults_dir=defs,
                 )
+                saved_path = Path(status["path"]) if status.get("path") else (ws / PREDEFINED_FILES[file_key]["filename"])
+                self.state._persist_org_file_to_db(org_id, file_key, saved_path, ws, actor["username"])
             self.state.auth.record_audit(actor["username"], "file_upload", "%s:%s" % (org_id, file_key), filename or file_key)
             return {"ok": True, "file": status}
         except WorkspaceValidationError as exc:
@@ -567,6 +601,8 @@ class DesktopService:
         try:
             with acquire_org_write_lock(ws):
                 status = reset_file_to_default(ws, file_key, defaults_dir=self.state.defaults_dir)
+                saved_path = Path(status["path"]) if status.get("path") else (ws / PREDEFINED_FILES[file_key]["filename"])
+                self.state._persist_org_file_to_db(org_id, file_key, saved_path, ws, actor["username"])
             self.state.auth.record_audit(actor["username"], "file_reset", "%s:%s" % (org_id, file_key), "Restored default")
             return {"ok": True, "file": status}
         except FileNotFoundError as exc:
@@ -602,6 +638,7 @@ class DesktopService:
             cfg = Config(workspace_dir=ws, apply_env=False, org_id=org_id)
             _merge_non_secret_settings(cfg, settings)
             cfg.save_non_secret_config()
+            self.state._persist_org_file_to_db(org_id, "config_json", ws / "config.json", ws, actor["username"])
             store = self.state.get_secrets_store(org_id, ws)
             store.update_secrets(secrets)
         self.state.auth.record_audit(actor["username"], "settings_saved", org_id, "Updated settings/secrets")

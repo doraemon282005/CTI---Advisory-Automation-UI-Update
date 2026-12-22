@@ -1740,7 +1740,7 @@ class AdvisoryPipeline:
                         r["recommendation"] = str(patch["recommendation"])
                     if "impact_summary" in patch and patch["impact_summary"] is not None:
                         r["impact_summary"] = str(patch["impact_summary"])
-                    for extra_field in ("report_summary", "affected_products", "affected_versions", "cve_details", "cvss_score", "link", "published_date"):
+                    for extra_field in ("attack_scenarios", "report_summary", "affected_products", "affected_versions", "cve_details", "cvss_score", "link", "published_date"):
                         if extra_field in patch and patch[extra_field] is not None:
                             r[extra_field] = patch[extra_field]
                     if "recipient_teams" in patch and patch["recipient_teams"] is not None:

@@ -104,6 +104,7 @@ class AdvisoryPatchItem(BaseModel):
     advisory_heading: Optional[str] = None
     recommendation: Optional[str] = None
     impact_summary: Optional[str] = None
+    attack_scenarios: Optional[str] = None
     report_summary: Optional[str] = None
     affected_products: Optional[str] = None
     affected_versions: Optional[str] = None
@@ -535,6 +536,21 @@ def create_app(
 
         oidc = OIDCConfig.from_env()
         return {"local": True, "oidc_enabled": oidc.enabled}
+
+    @app.api_route("/api/cron/daily-scan", methods=["GET", "POST"])
+    def cron_daily_scan(
+        authorization: Optional[str] = Header(default=None, alias="Authorization"),
+    ) -> Dict[str, Any]:
+        cron_secret = (os.environ.get("CTI_CRON_SECRET") or os.environ.get("CRON_SECRET") or "").strip()
+        got = authorization[7:].strip() if authorization and authorization.lower().startswith("bearer ") else ""
+        if not cron_secret or not got or not hmac.compare_digest(got, cron_secret):
+            raise HTTPException(status_code=401, detail="Invalid or missing cron authorization")
+        from worker_main import run_due_scans_tick
+
+        daily_hour = int(os.environ.get("CTI_DAILY_HOUR", "5"))
+        hours_back = int(os.environ.get("CTI_CRON_HOURS_BACK", "24"))
+        results = run_due_scans_tick(state, daily_hour=daily_hour, hours_back=hours_back)
+        return {"ok": True, "results": results}
 
     @app.get("/api/metrics")
     def metrics(

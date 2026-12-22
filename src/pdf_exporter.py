@@ -97,22 +97,58 @@ class PDFExporter:
         for pt in content["summary_points"]:
             story.append(Paragraph("&#8226; " + esc(pt), body_style))
 
-        story.append(Paragraph("2. Why This Matters & Scope", h_style))
-        story.append(Paragraph(esc(content["why_it_matters"]), body_style))
-        if content["products"]:
-            story.append(Paragraph(esc("Affected products: %s" % "; ".join(content["products"])), body_style))
-        if content["versions"]:
-            story.append(Paragraph(esc("Affected versions: %s" % "; ".join(content["versions"])), body_style))
-        if content["cves"]:
-            story.append(Paragraph(esc("CVEs: %s" % ", ".join(content["cves"])), body_style))
+        sub_style = ParagraphStyle("CTIH2", parent=styles["Heading3"], textColor=navy, fontSize=10.5, leading=13, spaceBefore=6, spaceAfter=3)
 
-        intel = record.get("advisory_intel") or {}
-        epss = intel.get("epss") or {}
-        if epss:
-            epss_lines = ["%s: EPSS %.2f%% (percentile %.1f%%)" % (c, float(v["epss"]) * 100.0, float(v["percentile"]) * 100.0)
-                          for c, v in epss.items() if v.get("epss") is not None]
-            if epss_lines:
-                story.append(Paragraph(esc("EPSS: %s" % "; ".join(epss_lines)), body_style))
+        story.append(Paragraph("2. Threat Details", h_style))
+        story.append(Paragraph(esc(content["why_it_matters"]), body_style))
+
+        story.append(Paragraph("Impact", sub_style))
+        for pt in content.get("impact_details") or ["No relevant info found."]:
+            story.append(Paragraph("&#8226; " + esc(pt), body_style))
+
+        story.append(Paragraph("Attack Scenarios", sub_style))
+        for pt in content.get("attack_scenarios") or ["No relevant info found."]:
+            story.append(Paragraph("&#8226; " + esc(pt), body_style))
+
+        if content.get("affected_entries") or content["products"] or content["versions"]:
+            story.append(Paragraph("Affected Applications & Versions", sub_style))
+            entries = content.get("affected_entries") or []
+            for entry in entries:
+                story.append(Paragraph("&#8226; " + esc(entry), body_style))
+            if not entries:
+                if content["products"]:
+                    story.append(Paragraph(esc("Affected products: %s" % "; ".join(content["products"])), body_style))
+                if content["versions"]:
+                    story.append(Paragraph(esc("Affected versions: %s" % "; ".join(content["versions"])), body_style))
+
+        if content["cves"]:
+            story.append(Paragraph("CVE Details", sub_style))
+            cve_rows = content.get("cve_details_rows") or []
+            if cve_rows:
+                cve_tbl_data = [["CVE ID", "CVSS / Vector", "EPSS", "KEV", "Details"]]
+                for row in cve_rows:
+                    detail_txt = row.get("description") or ""
+                    if row.get("affected_versions"):
+                        detail_txt = ("Versions: %s. " % row["affected_versions"]) + detail_txt
+                    cve_tbl_data.append([
+                        esc(row["cve"]),
+                        esc(row["cvss"]),
+                        esc(row["epss"]),
+                        esc(row["kev"]),
+                        esc(detail_txt or "Reported in source."),
+                    ])
+                cve_tbl = Table(cve_tbl_data, colWidths=[28 * mm, 42 * mm, 24 * mm, 24 * mm, 58 * mm], repeatRows=1)
+                cve_tbl.setStyle(TableStyle([
+                    ("BACKGROUND", (0, 0), (-1, 0), navy),
+                    ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+                    ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+                    ("FONTSIZE", (0, 0), (-1, -1), 8),
+                    ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#B7C3D6")),
+                    ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                ]))
+                story.append(cve_tbl)
+            else:
+                story.append(Paragraph(esc("CVEs: %s" % ", ".join(content["cves"])), body_style))
 
         story.append(Paragraph("3. Indicators of Compromise", h_style))
         if content["iocs"]:
@@ -131,8 +167,12 @@ class PDFExporter:
             story.append(Paragraph("No relevant info found.", body_style))
 
         story.append(Paragraph("4. Recommended Actions", h_style))
-        for act in content["immediate_actions"]:
-            story.append(Paragraph("&#8226; " + esc(act), body_style))
+        clean_actions = [re.sub(r"^\s*(?:\d+[.)]\s*|[-*\u2022]\s*)", "", str(a)).strip() for a in content["immediate_actions"] if str(a).strip()]
+        if not clean_actions or clean_actions == ["No relevant info found."]:
+            story.append(Paragraph("No relevant info found.", body_style))
+        else:
+            for idx, act in enumerate(clean_actions, start=1):
+                story.append(Paragraph("%d. %s" % (idx, esc(act)), body_style))
 
         teams = record.get("recipient_teams") or []
         if teams:

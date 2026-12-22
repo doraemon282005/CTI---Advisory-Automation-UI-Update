@@ -22,6 +22,7 @@ except Exception as _exc:
 import requests
 
 from app_backend.services import DesktopAppState
+from src.db_backend import resolve_database_url
 from src.net import validate_safe_url
 
 logger = logging.getLogger("cti_worker")
@@ -195,7 +196,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     args = parser.parse_args(argv)
 
     app_data_dir = os.environ.get("CTI_APP_DATA_DIR", "").strip()
-    db_url = os.environ.get("CTI_DATABASE_URL", "").strip() or None
+    db_url = resolve_database_url() or None
     state = DesktopAppState(
         app_data_dir=Path(app_data_dir) if app_data_dir else None,
         db_url=db_url,

@@ -356,11 +356,36 @@ class AdvisoryIntelFetcher:
                     cwes.append(value)
         refs = [r.get("url") for r in (cve.get("references") or []) if r.get("url")][:6]
         cpes: List[str] = []
+        affected_ranges: List[str] = []
         for conf in cve.get("configurations") or []:
             for node in conf.get("nodes") or []:
                 for match in node.get("cpeMatch") or []:
-                    if match.get("vulnerable") and match.get("criteria") and len(cpes) < 6:
-                        cpes.append(match["criteria"])
+                    if match.get("vulnerable") and match.get("criteria"):
+                        crit = str(match["criteria"])
+                        if len(cpes) < 8:
+                            cpes.append(crit)
+                        parts = crit.split(":")
+                        vendor = parts[3].replace("_", " ") if len(parts) > 3 and parts[3] != "*" else ""
+                        product = parts[4].replace("_", " ") if len(parts) > 4 and parts[4] != "*" else ""
+                        ver = parts[5] if len(parts) > 5 and parts[5] not in ("*", "-", "") else ""
+                        bounds = []
+                        if match.get("versionStartIncluding"):
+                            bounds.append(">= %s" % match["versionStartIncluding"])
+                        if match.get("versionStartExcluding"):
+                            bounds.append("> %s" % match["versionStartExcluding"])
+                        if match.get("versionEndIncluding"):
+                            bounds.append("<= %s" % match["versionEndIncluding"])
+                        if match.get("versionEndExcluding"):
+                            bounds.append("< %s" % match["versionEndExcluding"])
+                        label = (" ".join(p for p in (vendor, product) if p)).strip()
+                        if bounds:
+                            rng = "%s (%s)" % (label or "affected", ", ".join(bounds))
+                            if rng not in affected_ranges and len(affected_ranges) < 8:
+                                affected_ranges.append(rng)
+                        elif ver:
+                            rng = "%s %s" % (label or "affected", ver)
+                            if rng not in affected_ranges and len(affected_ranges) < 8:
+                                affected_ranges.append(rng)
         return {
             "cve_id": cve.get("id", ""),
             "description": description,
@@ -371,6 +396,7 @@ class AdvisoryIntelFetcher:
             "cwes": [{"id": c, "title": _CWE_TITLES.get(c, "")} for c in cwes],
             "references": refs,
             "cpes": cpes,
+            "affected_versions": "; ".join(affected_ranges),
             "published": cve.get("published", ""),
             "vuln_status": cve.get("vulnStatus", ""),
         }
@@ -633,6 +659,71 @@ class AdvisoryIntelFetcher:
             logger.debug("FIRST EPSS lookup failed: %s", exc)
         return out
 
+    def _search_nvd_cves_for_record(self, record: Dict, base_text: str) -> List[str]:
+        """Cautiously search NVD by product + keyword when no CVE was found in source text/pages.
+
+        Accepts a CVE ONLY if both the target product name AND at least one distinguishing technical
+        keyword from the advisory title/summary appear in the NVD description or CPEs.
+        """
+        if self.offline:
+            return []
+        product = str(record.get("matched_app_name") or record.get("matched_app") or record.get("affected_products") or "").strip()
+        if not product or len(product) < 3:
+            return []
+        adv_type = str(record.get("advisory_type") or "").strip().lower()
+        if adv_type == "information":
+            return []
+        title = str(record.get("advisory_heading") or record.get("title") or "").strip()
+        tech_terms = [
+            t for t in re.findall(r"[A-Za-z0-9][A-Za-z0-9._-]{3,}", title)
+            if t.lower() not in {"security", "advisory", "vulnerability", "critical", "high", "medium", "update", "patch", "flaw"}
+            and t.lower() not in product.lower()
+        ][:3]
+        query = " ".join([product] + tech_terms[:2]).strip()
+        if not query:
+            return []
+        headers = {"apiKey": self.nvd_api_key} if self.nvd_api_key else {}
+        try:
+            resp = self.session.get(
+                NVD_URL,
+                params={"keywordSearch": query, "resultsPerPage": 5},
+                headers=headers,
+                timeout=8,
+                verify=self.verify_ssl,
+            )
+            resp.raise_for_status()
+            vulns = (resp.json() or {}).get("vulnerabilities") or []
+        except Exception as exc:
+            logger.debug("NVD keyword search failed for %r: %s", query, exc)
+            return []
+
+        matched: List[str] = []
+        prod_low = product.lower()
+        now = time.time()
+        for v in vulns:
+            parsed = self._parse_nvd_vuln(v)
+            cid = str(parsed.get("cve_id") or "").upper()
+            if not cid:
+                continue
+            haystack = " ".join([
+                parsed.get("description") or "",
+                " ".join(parsed.get("cpes") or []),
+                parsed.get("affected_versions") or "",
+            ]).lower()
+            if prod_low not in haystack:
+                continue
+            if tech_terms and not any(t.lower() in haystack for t in tech_terms):
+                continue
+            with self._lock:
+                self._nvd_cache[cid] = {"data": parsed, "fetched_at": now}
+            matched.append(cid)
+            if len(matched) >= 3:
+                break
+        if matched:
+            with self._lock:
+                self._write_json(self._nvd_cache_path, self._nvd_cache)
+        return matched
+
     # -- enrichment -------------------------------------------------------
     def enrich_record_with_intel(self, record: Dict) -> Dict:
         links = split_links(record.get("link"))
@@ -640,28 +731,41 @@ class AdvisoryIntelFetcher:
             for l in split_links(ref.get("link")):
                 if l not in links:
                     links.append(l)
-        self.prefetch_urls(links[:4], timeout=7)
-        pages = [self.fetch_url_article(url, timeout=7) for url in links[:4]]
+        self.prefetch_urls(links[:6], timeout=7)
+        pages = [self.fetch_url_article(url, timeout=7) for url in links[:6]]
         official_links: List[str] = [u for u in links if self._is_official_vendor_url(u)]
         discovered_official: List[str] = []
         for page in pages:
             for out_url in page.get("outbound_links") or []:
                 if self._is_official_vendor_url(out_url) and out_url not in links and out_url not in discovered_official:
                     discovered_official.append(out_url)
-        self.prefetch_urls(discovered_official[:2], timeout=7)
-        for out_url in discovered_official[:2]:
+        self.prefetch_urls(discovered_official[:4], timeout=7)
+        for out_url in discovered_official[:4]:
             official_links.append(out_url)
             pages.insert(0, self.fetch_url_article(out_url, timeout=7))
         # Prioritize official vendor pages first in pages & evidence
         pages.sort(key=lambda p: 0 if self._is_official_vendor_url(p.get("url", "")) else 1)
 
-        base_text = "\n".join(filter(None, [record.get("title", ""), record.get("source_content") or record.get("content", "")]))
+        base_text = "\n".join(filter(None, [
+            record.get("title", ""),
+            record.get("advisory_heading", ""),
+            record.get("impact_summary", ""),
+            record.get("report_summary", ""),
+            record.get("source_content") or record.get("content", ""),
+        ]))
         cves = cve_list(record.get("cve_details")) or []
-        for c in extract_cves(base_text):
+        for c in extract_cves(base_text + "\n" + "\n".join(links)):
             if c not in cves:
                 cves.append(c)
         for page in pages:
-            for c in page.get("cves") or []:
+            page_cves = list(page.get("cves") or []) + extract_cves(
+                " ".join([page.get("url", ""), page.get("title", ""), " ".join(page.get("outbound_links") or [])])
+            )
+            for c in page_cves:
+                if c not in cves:
+                    cves.append(c)
+        if not cves:
+            for c in self._search_nvd_cves_for_record(record, base_text):
                 if c not in cves:
                     cves.append(c)
         nvd = self.fetch_nvd_cves_batch(cves[:5])
@@ -687,7 +791,9 @@ class AdvisoryIntelFetcher:
             if page.get("ok") and not self._is_official_vendor_url(page.get("url", "")):
                 evidence.append("[Source page: %s]\n%s" % (page["url"], page["text"][:4000]))
         for cve, info in nvd.items():
-            evidence.append("[NVD %s] CVSS %s %s — %s" % (cve, info.get("cvss_score"), info.get("cvss_vector"), info.get("description")))
+            ver_note = (" | Affected versions (NVD CPE): %s" % info["affected_versions"]) if info.get("affected_versions") else ""
+            evidence.append("[NVD %s] CVSS %s %s — %s%s" % (
+                cve, info.get("cvss_score"), info.get("cvss_vector"), info.get("description"), ver_note))
         for cve, info in kev.items():
             evidence.append("[CISA KEV %s] %s added %s; due %s; ransomware use: %s" % (
                 cve, info.get("vulnerabilityName", ""), info.get("dateAdded", ""), info.get("dueDate", ""),
@@ -711,9 +817,12 @@ class AdvisoryIntelFetcher:
             "cwes": sorted(set(all_cwes)),
             "full_evidence_text": "\n\n".join(e for e in evidence if e).strip(),
         }
-        # Backfill missing facts
+        # Backfill missing facts (strictly from real NVD/source data, never fake)
         if cves and not cve_list(record.get("cve_details")):
             record["cve_details"] = ", ".join(cves)
+        nvd_versions = [info.get("affected_versions") for info in nvd.values() if info.get("affected_versions")]
+        if nvd_versions and not str(record.get("affected_versions") or "").strip():
+            record["affected_versions"] = "; ".join(dict.fromkeys(nvd_versions))
         scores = [i.get("cvss_score") for i in nvd.values() if i.get("cvss_score") is not None]
         if scores and not record.get("cvss_score"):
             record["cvss_score"] = max(scores)

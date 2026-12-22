@@ -8,10 +8,22 @@ from __future__ import annotations
 import re
 from typing import Dict, List, Sequence
 
-from .ai_evaluator import is_newsletter_digest
+from .ai_evaluator import _extract_attack_scenarios, is_newsletter_digest, parse_score
 from .text_utils import IPV4_RE, MD5_RE, SHA256_RE, cve_list, defang, split_links, split_sentences
 
 PREPARED_BY = "VI Threat Intel"
+
+_CVSS_VECTOR_ATTACK_MAP = {
+    "AV:N": "Network-accessible (remotely exploitable over the network)",
+    "AV:A": "Adjacent network access required",
+    "AV:L": "Local access required",
+    "AV:P": "Physical access required",
+    "PR:N": "No authentication / privileges required (unauthenticated)",
+    "PR:L": "Low-privilege authenticated user required",
+    "PR:H": "High-privilege / administrator access required",
+    "UI:N": "No user interaction required",
+    "UI:R": "Requires user interaction (e.g., opening a crafted file or link)",
+}
 
 
 def safe_filename(text: str, limit: int = 60) -> str:
@@ -128,6 +140,49 @@ def ordered_references(record: Dict, cves: Sequence[str]) -> List[str]:
     return list(dict.fromkeys(links))
 
 
+def _build_cve_details_rows(record: Dict, cves: Sequence[str]) -> List[Dict[str, str]]:
+    """Return structured per-CVE details strictly from verified NVD/KEV/EPSS/record data."""
+    if not cves:
+        return []
+    intel = record.get("advisory_intel") or {}
+    nvd = intel.get("nvd") or {}
+    kev = intel.get("kev") or {}
+    epss = intel.get("epss") or {}
+    metrics = record.get("cve_metrics") or {}
+    rows: List[Dict[str, str]] = []
+    for cve in cves:
+        n_info = nvd.get(cve) or {}
+        m_info = metrics.get(cve) or {}
+        k_info = kev.get(cve) or {}
+        e_info = epss.get(cve) or {}
+        score = parse_score(n_info.get("cvss_score") if n_info.get("cvss_score") is not None else m_info.get("score"))
+        vector = str(n_info.get("cvss_vector") or m_info.get("vector") or "").strip()
+        sev = str(n_info.get("severity") or m_info.get("severity") or "").strip().upper()
+        cvss_str = ("%.1f" % score) if score is not None else "Not published"
+        if sev:
+            cvss_str = "%s (%s)" % (cvss_str, sev)
+        if vector:
+            cvss_str = "%s · %s" % (cvss_str, vector)
+        epss_str = ""
+        if e_info.get("epss") is not None:
+            epss_str = "%.2f%% (percentile %.1f%%)" % (
+                float(e_info["epss"]) * 100.0,
+                float(e_info.get("percentile") or 0.0) * 100.0,
+            )
+        kev_str = "Yes — CISA KEV (Due %s)" % (k_info.get("dueDate") or "N/A") if (k_info or m_info.get("kev")) else "No"
+        desc = str(n_info.get("description") or "").strip()
+        affected_ver = str(n_info.get("affected_versions") or "").strip()
+        rows.append({
+            "cve": cve,
+            "cvss": cvss_str,
+            "epss": epss_str or "N/A",
+            "kev": kev_str,
+            "affected_versions": affected_ver,
+            "description": desc,
+        })
+    return rows
+
+
 def build_report_content(record: Dict) -> Dict:
     """Build deterministic, source-grounded baseline fields for Word and PDF reports."""
     intel = record.get("advisory_intel") or {}
@@ -135,8 +190,15 @@ def build_report_content(record: Dict) -> Dict:
     evidence = source_evidence(record)
     source_cves = cve_list(evidence)
     cves = [cve for cve in cve_list(record.get("cve_details")) if cve in source_cves]
+    if not cves and source_cves:
+        cves = source_cves
     products = grounded_values(record.get("affected_products"), evidence)
     versions = grounded_values(record.get("affected_versions"), evidence)
+    nvd = intel.get("nvd") or {}
+    for cve in cves:
+        nvd_ver = str((nvd.get(cve) or {}).get("affected_versions") or "").strip()
+        if nvd_ver and nvd_ver not in versions and is_source_supported(nvd_ver, evidence):
+            versions.append(nvd_ver)
     iocs = record.get("iocs") or intel.get("iocs") or []
     if isinstance(iocs, str):
         iocs = [ioc for ioc in iocs.splitlines() if ioc.strip()]
@@ -157,6 +219,44 @@ def build_report_content(record: Dict) -> Dict:
             if len(summary_points) >= 5:
                 break
 
+    # Separate Threat Details: Impact vs. Attack Scenarios (strictly source-grounded)
+    impact_details: List[str] = []
+    for candidate in split_sentences(record.get("impact_summary") or ""):
+        if is_source_supported(candidate, evidence) and candidate not in impact_details:
+            impact_details.append(candidate)
+    for sentence in sentences:
+        if re.search(r"\b(impact|allow\w*\s+attackers|remote code execution|denial of service|privilege escalation|data|exfiltrat|compromise|disclos)\b", sentence, re.I):
+            if sentence not in impact_details:
+                impact_details.append(sentence)
+        if len(impact_details) >= 5:
+            break
+
+    attack_scenarios: List[str] = []
+    for candidate in split_sentences(record.get("attack_scenarios") or ""):
+        if is_source_supported(candidate, evidence) and candidate not in attack_scenarios:
+            attack_scenarios.append(candidate)
+    for sentence in _extract_attack_scenarios(evidence, limit=5):
+        if sentence not in attack_scenarios:
+            attack_scenarios.append(sentence)
+    metrics = record.get("cve_metrics") or {}
+    for cve in cves[:3]:
+        vec = str((nvd.get(cve) or {}).get("cvss_vector") or (metrics.get(cve) or {}).get("vector") or "")
+        if vec:
+            traits = [desc for tok, desc in _CVSS_VECTOR_ATTACK_MAP.items() if tok in vec]
+            if traits:
+                line = "%s exploitation profile (%s): %s." % (cve, vec, "; ".join(traits))
+                if line not in attack_scenarios:
+                    attack_scenarios.append(line)
+
+    # Pair affected applications with their affected versions
+    affected_entries: List[str] = []
+    ver_str = "; ".join(versions) if versions else "Not specified in source reporting"
+    if products:
+        for prod in products:
+            affected_entries.append("%s — Affected Versions: %s" % (prod, ver_str))
+    elif versions:
+        affected_entries.append("Affected Versions: %s" % ver_str)
+
     yara = ""
     if hashes:
         conditions = []
@@ -168,13 +268,17 @@ def build_report_content(record: Dict) -> Dict:
             '  condition:\n    %s\n}'
         ) % (safe_filename(heading, 30), heading.replace('"', "'")[:100], PREPARED_BY, "\n    or ".join(conditions))
 
-    recommendations = [
-        sentence for sentence in sentences
-        if re.search(r"\b(recommend|patch|update|upgrade|install|apply|mitigat|workaround|disable|remove)\w*\b", sentence, re.I)
-    ]
-    for candidate in split_sentences(record.get("recommendation") or ""):
-        if is_source_supported(candidate, evidence) and candidate not in recommendations:
-            recommendations.append(candidate)
+    recommendations: List[str] = []
+    for sentence in sentences:
+        if re.search(r"\b(recommend|patch|update|upgrade|install|apply|mitigat|workaround|disable|remove|restrict|monitor|block)\w*\b", sentence, re.I):
+            clean = re.sub(r"^\s*(?:\d+[.)]\s*|[-*\u2022]\s*)", "", sentence).strip()
+            if clean and clean not in recommendations:
+                recommendations.append(clean)
+    for raw_line in re.split(r"\n+", str(record.get("recommendation") or "")):
+        for candidate in split_sentences(raw_line):
+            clean = re.sub(r"^\s*(?:\d+[.)]\s*|[-*\u2022]\s*)", "", candidate).strip()
+            if clean and is_source_supported(clean, evidence) and clean not in recommendations:
+                recommendations.append(clean)
 
     if products and versions:
         why_it_matters = "The source identifies %s (%s); compare these versions with deployed assets to establish exposure." % (
@@ -188,6 +292,8 @@ def build_report_content(record: Dict) -> Dict:
         "is_digest": is_digest_record(record),
         "threat_actors": "Not stated in source reporting.",
         "summary_points": summary_points or ["No relevant info found."],
+        "impact_details": impact_details or ["No relevant info found."],
+        "attack_scenarios": attack_scenarios or ["No relevant info found."],
         "why_it_matters": why_it_matters,
         "scope_note": ". ".join(
             ([("Products: %s" % ", ".join(products))] if products else [])
@@ -195,7 +301,9 @@ def build_report_content(record: Dict) -> Dict:
         ),
         "products": products,
         "versions": versions,
+        "affected_entries": affected_entries,
         "cves": cves,
+        "cve_details_rows": _build_cve_details_rows(record, cves),
         "severity": record.get("severity") or "UNASSESSED",
         "confidence": "Not independently assessed",
         "ioc_limitations": "Source-reported indicators should be validated before blocking." if ioc_rows else "No relevant info found.",
@@ -207,7 +315,7 @@ def build_report_content(record: Dict) -> Dict:
         "yara_content": yara or "No relevant info found.",
         "sigma_content": "No relevant info found.",
         "tooling_notes": "No relevant info found.",
-        "immediate_actions": recommendations or ["No relevant info found."],
+        "immediate_actions": recommendations[:8] or ["No relevant info found."],
         "short_term_actions": ["No relevant info found."],
         "references": ordered_references(record, cves),
     }

@@ -41,7 +41,7 @@ ROUTE_PRIORITY = {"telecom": 3, "vendor": 2, "miscellaneous": 1}
 
 SNAPSHOT_FIELDS = (
     "article_id", "title", "link", "source_name", "published_timestamp", "scan_timestamp", "published_date",
-    "advisory_heading", "advisory_type", "severity", "cvss_score", "impact_summary", "report_summary",
+    "advisory_heading", "advisory_type", "severity", "cvss_score", "impact_summary", "attack_scenarios", "report_summary",
     "recommendation", "cve_details", "affected_products", "affected_versions", "matched_app_name",
     "matched_vendor", "matched_app", "route", "iocs", "initial_triage", "triage_note", "translated_title",
 )
@@ -685,7 +685,7 @@ class AdvisoryDeduplicator:
                     logger.warning("Summarizer failed: %s", exc)
                     summary = None
                 if summary:
-                    for key in ("impact_summary", "report_summary", "recommendation", "affected_products", "affected_versions"):
+                    for key in ("impact_summary", "attack_scenarios", "report_summary", "recommendation", "affected_products", "affected_versions"):
                         if summary.get(key):
                             record[key] = summary[key]
                     if summary.get("severity"):

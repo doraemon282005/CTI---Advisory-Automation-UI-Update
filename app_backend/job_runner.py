@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 import queue
 import threading
 import uuid
@@ -117,6 +118,8 @@ class JobRunner:
         self,
         job_type: str,
         target_fn: Callable[[Callable[[str, int, int, str], None], threading.Event], Any],
+        *,
+        sync_execution: Optional[bool] = None,
     ) -> Dict[str, Any]:
         with self._lock:
             if self._state["status"] == "running":
@@ -220,6 +223,18 @@ class JobRunner:
                 if self.sync_db is not None:
                     self.sync_db.release_org_lock(self.org_id, job_id)
                 root_logger.removeHandler(handler)
+
+        run_inline = (
+            sync_execution
+            if sync_execution is not None
+            else (
+                os.environ.get("VERCEL", "").strip().lower() in ("1", "true", "yes")
+                or os.environ.get("CTI_SYNC_JOBS", "").strip().lower() in ("1", "true", "yes")
+            )
+        )
+        if run_inline:
+            worker()
+            return self.get_state()
 
         thread = threading.Thread(target=worker, name="cti-job-%s" % job_id, daemon=True)
         with self._lock:

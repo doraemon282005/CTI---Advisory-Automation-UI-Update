@@ -13,14 +13,15 @@ except Exception:
     pass
 
 from app_backend.server import create_app
+from src.db_backend import resolve_database_url
 
 
 def build_app():
-    """Factory used by Uvicorn / multi-worker deployments."""
+    """Factory used by Uvicorn / multi-worker / Vercel serverless deployments."""
     app_data_dir = os.environ.get("CTI_APP_DATA_DIR", "").strip()
     workspace_dir = os.environ.get("CTI_WORKSPACE_DIR", "").strip()
     ui_dist_dir = os.environ.get("CTI_UI_DIST_DIR", "").strip()
-    db_url = os.environ.get("CTI_DATABASE_URL", "").strip() or None
+    db_url = resolve_database_url() or None
     app_token = os.environ.get("CTI_APP_TOKEN", "").strip() or None
     bootstrap_password = os.environ.get("CTI_BOOTSTRAP_PASSWORD", "").strip() or None
     require_session = os.environ.get("CTI_REQUIRE_USER_SESSION", "1").strip().lower() not in {"0", "false", "no"}

@@ -10,9 +10,11 @@ from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
+from app_backend.job_runner import JobRunner
 from app_backend.server import create_app
 from app_backend.services import DesktopAppState
 from src.config import BASE_DIR
+from src.db_backend import SyncDatabase, _is_pooler_url, resolve_database_url
 from src.sso_oidc import OIDCConfig, build_authorization_url, generate_pkce_pair
 from worker_main import run_due_scans_tick, send_alert_webhook
 
@@ -71,9 +73,9 @@ class ProductionOpsTests(unittest.TestCase):
                 )
                 client = TestClient(app)
                 try:
-                    # Migration v4 recorded
+                    # Migration v4+ recorded
                     migs = app.state.desktop.sync_db.fetchall("SELECT version FROM schema_migrations ORDER BY version")
-                    self.assertEqual([int(r["version"]) for r in migs], [1, 2, 3, 4])
+                    self.assertTrue({1, 2, 3, 4}.issubset({int(r["version"]) for r in migs}))
 
                     # Unauthenticated metrics denied; token-authenticated metrics returns Prometheus gauges
                     self.assertEqual(client.get("/api/metrics").status_code, 403)
@@ -123,6 +125,68 @@ class ProductionOpsTests(unittest.TestCase):
         self.assertIn("code_challenge_method=S256", out["authorization_url"])
         self.assertIn("state=", out["authorization_url"])
         self.assertIn("nonce=", out["authorization_url"])
+
+    def test_neon_url_resolution_org_files_hydration_sync_job_and_cron(self):
+        # 1. Neon/Vercel DB URL fallback order + pooler detection
+        with patch.dict(os.environ, {"CTI_DATABASE_URL": "", "DATABASE_URL": "postgresql://u:p@ep-x-pooler.neon.tech/db?sslmode=require"}, clear=False):
+            resolved = resolve_database_url()
+            self.assertIn("-pooler.", resolved)
+            self.assertTrue(_is_pooler_url(resolved))
+
+        # 2. Inline sync job execution (used on Vercel serverless)
+        runner = JobRunner(org_id="vil")
+        snap = runner.start_job("sync_test", lambda _cb, _ev: {"items": 42}, sync_execution=True)
+        self.assertEqual(snap["status"], "completed")
+        self.assertEqual(snap["result"], {"items": 42})
+
+        # 3. DB-backed org_files hydration across fresh cold-start app_data_dir + cron auth
+        with tempfile.TemporaryDirectory() as tmp1, tempfile.TemporaryDirectory() as tmp2:
+            db_path = Path(tmp1) / "shared_neon_sim.db"
+            db_url = f"sqlite:///{db_path.as_posix()}"
+            state1 = DesktopAppState(
+                defaults_dir=BASE_DIR,
+                bootstrap_password="Vercel!Vault#2026",
+                app_data_dir=Path(tmp1) / "cold1",
+                db_url=db_url,
+            )
+            try:
+                ws1 = state1.get_org_workspace("vil")
+                cfg_file = ws1 / "config.json"
+                cfg_file.write_text('{"custom_marker": "from-neon"}', encoding="utf-8")
+                state1._persist_org_file_to_db("vil", "config_json", cfg_file, ws1, "admin")
+            finally:
+                state1.auth.close()
+                state1.sync_db.close()
+
+            # Second cold instance with empty tmp2 directory hydrates config.json from DB
+            with patch.dict(os.environ, {"CRON_SECRET": "cron-secret-xyz"}):
+                app2 = create_app(
+                    defaults_dir=BASE_DIR,
+                    app_token="tok-v",
+                    require_user_session=True,
+                    bootstrap_password="Vercel!Vault#2026",
+                    app_data_dir=Path(tmp2) / "cold2",
+                    db_url=db_url,
+                )
+                client = TestClient(app2)
+                try:
+                    ws2 = app2.state.desktop.get_org_workspace("vil")
+                    self.assertIn("from-neon", (ws2 / "config.json").read_text(encoding="utf-8"))
+                    migs = app2.state.desktop.sync_db.fetchall("SELECT version FROM schema_migrations ORDER BY version")
+                    self.assertTrue({1, 2, 3, 4, 5}.issubset({int(r["version"]) for r in migs}))
+
+                    # Cron endpoint rejects missing/wrong secret and accepts valid Bearer CRON_SECRET
+                    self.assertEqual(client.get("/api/cron/daily-scan").status_code, 401)
+                    self.assertEqual(
+                        client.get("/api/cron/daily-scan", headers={"Authorization": "Bearer wrong"}).status_code,
+                        401,
+                    )
+                    ok = client.get("/api/cron/daily-scan", headers={"Authorization": "Bearer cron-secret-xyz"})
+                    self.assertEqual(ok.status_code, 200)
+                    self.assertTrue(ok.json()["ok"])
+                finally:
+                    app2.state.desktop.auth.close()
+                    app2.state.desktop.sync_db.close()
 
 
 if __name__ == "__main__":

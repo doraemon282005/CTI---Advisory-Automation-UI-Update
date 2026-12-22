@@ -230,6 +230,38 @@ def _is_placeholder(value) -> bool:
     return str(value).strip().strip(".").casefold() in PLACEHOLDER_VALUES
 
 
+_ATTACK_SCENARIO_RE = re.compile(
+    r"\b(?:attack\w*\s+can|threat\s+actor|exploit\w*|sending\s+(?:a\s+)?crafted|crafted\s+(?:request|packet|payload|file|input)|"
+    r"unauthenticated|remote(?:ly)?\s+(?:execute|trigger|exploit)|phishing|man-in-the-middle|mitm|"
+    r"adjacent\s+network|local\s+access|social\s+engineering|supply[- ]chain|lateral\s+movement|"
+    r"privilege\s+escalation|bypass\w*\s+auth|inject\w*|deserializ\w+|path\s+traversal|buffer\s+overflow)\b",
+    re.IGNORECASE,
+)
+
+
+def _extract_attack_scenarios(text: str, limit: int = 4) -> List[str]:
+    out: List[str] = []
+    for sentence in split_sentences(text):
+        if len(sentence) > 450:
+            continue
+        if _ATTACK_SCENARIO_RE.search(sentence) and sentence not in out:
+            out.append(sentence)
+        if len(out) >= limit:
+            break
+    return out
+
+
+def _format_numbered_recommendations(items: List[str], limit: int = 8) -> str:
+    clean: List[str] = []
+    for item in items:
+        s = re.sub(r"^\s*(?:\d+[.)]\s*|[-*\u2022]\s*)", "", str(item or "")).strip()
+        if s and s not in clean:
+            clean.append(s)
+        if len(clean) >= limit:
+            break
+    return "\n".join("%d. %s" % (i + 1, s) for i, s in enumerate(clean))
+
+
 def _extract_affected_details(text: str, limit: int = 4) -> List[str]:
     out: List[str] = []
     for sentence in split_sentences(text):
@@ -470,13 +502,16 @@ class SecurityAIEvaluator:
             "Triage public security news for an enterprise infrastructure team.\n"
             "Rules: 1) Translate to English if non-English, keep CVEs/products/versions/URLs verbatim; "
             "translated_title & translated_content non-empty. 2) is_actionable_vulnerability=false for browser "
-            "extensions, feature launches, or business/GPU news. 3) Only cite impacts explicitly in source; "
-            "never invent CVEs/versions. 4) advisory_type: Actionable (active exploit/IOCs), "
-            "Patching (fix/CVE), Information (digest/research). 5) advisory_heading: concise technical title + CVEs.\n"
+            "extensions, feature launches, or business/GPU news. 3) Only cite impacts/scenarios explicitly in source; "
+            "never invent CVEs or versions. 4) advisory_type: Actionable (active exploit/IOCs), "
+            "Patching (fix/CVE), Information (digest/research). 5) advisory_heading: concise technical title + CVEs. "
+            "6) Separate threat impact (impact_summary) from exploitation steps/vectors (attack_scenarios). "
+            "7) List all affected products and exact affected versions/ranges from source. "
+            "8) Provide thorough, actionable recommendations as numeric bullet points (1. ..., 2. ..., 3. ...).\n"
             "JSON keys: is_actionable_vulnerability (bool), rejection_reason, translated_title, "
             "translated_content, advisory_heading, advisory_type, severity (CRITICAL|HIGH|MEDIUM|LOW), "
-            "cvss_score (num|null), affected_products, affected_versions, impact_summary (<=80w), "
-            "report_summary (<=500w), recommendation.\n\n"
+            "cvss_score (num|null), affected_products, affected_versions, impact_summary (<=100w), "
+            "attack_scenarios (<=120w), report_summary (<=500w), recommendation.\n\n"
             "TITLE: %s\nCONTENT:\n%s"
         ) % (title, content[:6000])
 
@@ -486,13 +521,14 @@ class SecurityAIEvaluator:
             "Rules per item: 1) English translation if needed, preserving CVEs/products/versions/URLs verbatim; "
             "translated_title & translated_content non-empty. 2) is_actionable_vulnerability=false for browser "
             "extensions, feature launches, business/GPU news, or incidental app mention. 3) Only state explicit "
-            "impacts; never invent CVEs/versions. 4) advisory_type: Actionable|Patching|Information. "
-            "5) advisory_heading: concise technical title + CVEs.\n"
+            "impacts/scenarios; never invent CVEs/versions. 4) advisory_type: Actionable|Patching|Information. "
+            "5) advisory_heading: concise technical title + CVEs. 6) Separate impact_summary and attack_scenarios. "
+            "7) Capture affected_products and exact affected_versions. 8) Format recommendation as numeric bullet points.\n"
             "Return strict JSON: {\"results\": [{\"id\": int, \"is_actionable_vulnerability\": bool, "
             "\"rejection_reason\": str, \"translated_title\": str, \"translated_content\": str, "
             "\"advisory_heading\": str, \"advisory_type\": str, \"severity\": \"CRITICAL|HIGH|MEDIUM|LOW\", "
             "\"cvss_score\": num|null, \"affected_products\": str, \"affected_versions\": str, "
-            "\"impact_summary\": str, \"report_summary\": str, \"recommendation\": str}]}\n\n"
+            "\"impact_summary\": str, \"attack_scenarios\": str, \"report_summary\": str, \"recommendation\": str}]}\n\n"
             "ITEMS:\n%s"
         ) % json.dumps(entries, ensure_ascii=False)
 
@@ -515,8 +551,13 @@ class SecurityAIEvaluator:
         heading = str(llm.get("advisory_heading") or "").strip() or base["advisory_heading"]
         heading = self._ensure_heading_cves(heading, translated_source)
         impact = _sanitize_generated_security_text(str(llm.get("impact_summary") or ""), translated_source) or base["impact_summary"]
+        attack_scenarios = _sanitize_generated_security_text(
+            str(llm.get("attack_scenarios") or ""), translated_source
+        ) or base.get("attack_scenarios", "")
         report_summary = _sanitize_generated_security_text(str(llm.get("report_summary") or ""), translated_source)
-        recommendation = _sanitize_generated_security_text(str(llm.get("recommendation") or ""), translated_source)
+        raw_reco = _sanitize_generated_security_text(str(llm.get("recommendation") or ""), translated_source)
+        reco_lines = [s for s in re.split(r"\n+|(?<=[.!?])\s+(?=\d+[.)]\s*)", raw_reco) if s.strip()] if raw_reco else []
+        recommendation = _format_numbered_recommendations(reco_lines) if reco_lines else base["recommendation"]
         advisory_type = normalize_advisory_type(llm.get("advisory_type"), base["advisory_type"])
         if base["advisory_type"] == "Actionable" and advisory_type != "Information":
             advisory_type = "Actionable"
@@ -533,8 +574,9 @@ class SecurityAIEvaluator:
             "affected_products": _get_affected_details(llm.get("affected_products"), "") or base["affected_products"],
             "affected_versions": _get_affected_details(llm.get("affected_versions"), translated_source),
             "impact_summary": limit_summary_words(impact, 120),
+            "attack_scenarios": limit_summary_words(attack_scenarios, 140),
             "report_summary": limit_summary_words(report_summary or base["report_summary"], 500),
-            "recommendation": recommendation or base["recommendation"],
+            "recommendation": recommendation,
             "cve_details": ", ".join(extract_cves(translated_source)),
             "evaluated_by": "llm",
         }
@@ -684,16 +726,27 @@ class SecurityAIEvaluator:
             severity = "MEDIUM"
         rejection = _reject_non_actionable_context(title, content, matched_app)
         sentences = unique_sentences(split_sentences(content))
-        impact_sentences = [s for s in sentences if _VULN_SIGNAL_RE.search(s) and len(s) < 450][:3]
+        impact_sentences = [s for s in sentences if _VULN_SIGNAL_RE.search(s) and len(s) < 450][:4]
         impact = " ".join(impact_sentences) or (sentences[0] if sentences else title)
-        reco = [s for s in sentences if re.search(r"\b(?:update|upgrade|patch|apply|mitigat\w*|workaround|disable|restrict|fixed in)\b", s, re.I) and len(s) < 400][:3]
+        attack_scenarios = " ".join(_extract_attack_scenarios(content, 4))
+        reco = [s for s in sentences if re.search(r"\b(?:update|upgrade|patch|apply|mitigat\w*|workaround|disable|restrict|fixed in|monitor|audit|rotate|block)\b", s, re.I) and len(s) < 400][:6]
         heading = self._ensure_heading_cves(title, text)
-        affected = [s for s in _extract_affected_details(content, 3)]
+        affected = [s for s in _extract_affected_details(content, 4)]
         products = matched_app or ""
         if _looks_non_english(text):
             translation_note = "[Original language retained — LLM translation unavailable] "
         else:
             translation_note = ""
+        if reco:
+            recommendation_text = _format_numbered_recommendations(reco)
+        else:
+            target_label = matched_app or "the affected component"
+            recommendation_text = _format_numbered_recommendations([
+                "Verify whether %s is deployed in your environment and identify exact running versions." % target_label,
+                "Review the vendor security advisory to confirm affected versions and fixed release availability.",
+                "Apply the vendor-recommended security patch or upgrade following change-management testing.",
+                "If immediate patching is not feasible, implement vendor mitigations or restrict network exposure to %s." % target_label,
+            ])
         return {
             "is_actionable_vulnerability": not bool(rejection),
             "rejection_reason": rejection,
@@ -705,13 +758,11 @@ class SecurityAIEvaluator:
             "cvss_score": score if score is not None else SEVERITY_DEFAULT_SCORES[severity],
             "cvss_source": "source" if score is not None else "severity-default",
             "affected_products": products,
-            "affected_versions": " ".join(affected),
+            "affected_versions": "; ".join(affected),
             "impact_summary": limit_summary_words(impact, 120),
+            "attack_scenarios": limit_summary_words(attack_scenarios, 140),
             "report_summary": limit_summary_words(" ".join(s for s in sentences if len(s) < 600), 500),
-            "recommendation": " ".join(reco) or (
-                "Review the vendor advisory, confirm exposure of %s, and apply the vendor-supplied fixed release "
-                "or mitigations." % (matched_app or "the affected component")
-            ),
+            "recommendation": recommendation_text,
             "cve_details": ", ".join(cves),
             "evaluated_by": "rules",
         }

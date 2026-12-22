@@ -265,11 +265,13 @@ class TeamRouter:
         template_kind = self._select_email_template(record, team_row, reasons)
         sev = str(record.get("severity") or "UNASSESSED").upper()
         heading = str(record.get("advisory_heading") or record.get("title") or "Security Advisory")
-        cves = ", ".join(cve_list(record.get("cve_details"))) or "None published"
+        cves_found = cve_list(record.get("cve_details"))
+        cves_line = ("CVE Details: %s | " % ", ".join(cves_found)) if cves_found else ""
         cvss = str(record.get("cvss_score") or "N/A")
         component = str(record.get("matched_app") or record.get("affected_products") or "See summary")
         versions = str(record.get("affected_versions") or "Not specified by source")
-        summary = str(record.get("impact_summary") or record.get("report_summary") or "").strip()
+        impact_txt = str(record.get("impact_summary") or record.get("report_summary") or "").strip()
+        scenario_txt = str(record.get("attack_scenarios") or "").strip()
         reco = str(record.get("recommendation") or "").strip()
         ask = team_row.get("email_ask") or "Please review applicability and advise on remediation status."
         intel = record.get("advisory_intel") or {}
@@ -281,14 +283,15 @@ class TeamRouter:
         ref_block = ("\nReferences:\n" + "\n".join("- " + u for u in links[:8])) if links else ""
 
         subject = "[%s][%s] %s" % (sev, record.get("advisory_type") or "Advisory", heading)
+        scenario_block = ("\nAttack Scenarios:\n%s\n" % scenario_txt) if scenario_txt else ""
         body = (
             "Hello %s Team,\n\n"
-            "%s\n\n"
+            "Threat Impact:\n%s\n"
+            "%s\n"
             "Why your team is included: %s\n"
             "Template profile: %s\n"
-            "Affected Application / Product / Vendor: %s\n"
-            "Affected Versions: %s\n"
-            "CVEs: %s | Severity: %s (CVSS %s)\n"
+            "Affected Application / Product / Vendor: %s (Affected Versions: %s)\n"
+            "%sSeverity: %s (CVSS %s)\n"
             "Exploitation / KEV Status: %s\n\n"
             "Required Action:\n%s\n"
             "%s"
@@ -298,17 +301,18 @@ class TeamRouter:
             "Vi Threat Intel"
         ) % (
             team_row["team_name"],
-            summary or heading,
+            impact_txt or heading,
+            scenario_block,
             "; ".join(reasons) or "Advisory type match",
             template_kind,
             component,
             versions,
-            cves,
+            cves_line,
             sev,
             cvss,
             kev_flag,
             ask,
-            ("\nRemediation context: %s" % reco) if reco else "",
+            ("\nRecommendations:\n%s" % reco) if reco else "",
             ioc_block,
             ref_block,
         )

@@ -31,6 +31,37 @@ def is_postgres_url(db_url: str) -> bool:
     return low.startswith(("postgresql://", "postgres://"))
 
 
+def resolve_database_url(explicit_url: Optional[str] = None) -> str:
+    """Resolve database URL across CTI_DATABASE_URL and Neon/Vercel standard env vars."""
+    for candidate in (
+        explicit_url,
+        os.environ.get("CTI_DATABASE_URL"),
+        os.environ.get("DATABASE_URL"),
+        os.environ.get("POSTGRES_URL"),
+    ):
+        val = str(candidate or "").strip()
+        if val:
+            return val
+    return ""
+
+
+def resolve_unpooled_database_url() -> str:
+    """Resolve direct non-PgBouncer URL when Neon/Vercel provides one (for session advisory locks)."""
+    for candidate in (
+        os.environ.get("CTI_DATABASE_URL_UNPOOLED"),
+        os.environ.get("DATABASE_URL_UNPOOLED"),
+        os.environ.get("POSTGRES_URL_NON_POOLING"),
+    ):
+        val = str(candidate or "").strip()
+        if val:
+            return val
+    return ""
+
+
+def _is_pooler_url(db_url: str) -> bool:
+    return "-pooler." in str(db_url or "").lower() or "pgbouncer=true" in str(db_url or "").lower()
+
+
 def normalize_postgres_url(db_url: str) -> str:
     """Percent-encode special characters (like '@') in unencoded userinfo credentials."""
     raw = str(db_url or "").strip()
@@ -194,6 +225,16 @@ CREATE TABLE IF NOT EXISTS worker_runs (
     finished_at TEXT NOT NULL DEFAULT '',
     PRIMARY KEY (org_id, run_date)
 );
+CREATE TABLE IF NOT EXISTS org_files (
+    org_id TEXT NOT NULL,
+    file_key TEXT NOT NULL,
+    rel_path TEXT NOT NULL,
+    payload_b64 TEXT NOT NULL,
+    sha256 TEXT NOT NULL DEFAULT '',
+    updated_by TEXT NOT NULL DEFAULT 'system',
+    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (org_id, file_key)
+);
 CREATE TABLE IF NOT EXISTS schema_migrations (
     version INTEGER PRIMARY KEY,
     name TEXT NOT NULL,
@@ -214,15 +255,20 @@ _PG_TABLES = _SQLITE_TABLES.replace(
 class SyncDatabase:
     """Thread-safe PostgreSQL / SQLite database facade for multi-user synchronized deployment."""
 
-    def __init__(self, db_url: str, *, min_pool_size: int = 2, max_pool_size: int = 12):
+    def __init__(self, db_url: str, *, min_pool_size: Optional[int] = None, max_pool_size: Optional[int] = None):
         self.db_url = str(db_url or "").strip()
         self.is_pg = is_postgres_url(self.db_url)
         self._lock = threading.RLock()
         self._tx_local = threading.local()
         self._pg_driver = None
         self._pg_pool = None
-        self._min_pool_size = max(1, int(min_pool_size))
-        self._max_pool_size = max(self._min_pool_size, int(max_pool_size))
+        is_serverless = os.environ.get("VERCEL", "").strip().lower() in ("1", "true", "yes")
+        default_min = 1 if is_serverless else 2
+        default_max = 4 if is_serverless else 12
+        env_min = int(os.environ.get("CTI_DB_POOL_MIN", str(default_min)) or default_min)
+        env_max = int(os.environ.get("CTI_DB_POOL_MAX", str(default_max)) or default_max)
+        self._min_pool_size = max(1, int(min_pool_size if min_pool_size is not None else env_min))
+        self._max_pool_size = max(self._min_pool_size, int(max_pool_size if max_pool_size is not None else env_max))
         if self.is_pg:
             self._pg_pool = self._init_pg_pool(self.db_url)
             self._conn = self._connect_pg(self.db_url) if self._pg_pool is None else None
@@ -238,20 +284,33 @@ class SyncDatabase:
             self._conn.execute("PRAGMA foreign_keys=ON;")
         self.init_schema()
 
+    def _pg_connect_kwargs(self, url: str, *, autocommit: bool = False) -> Dict[str, Any]:
+        from psycopg.rows import dict_row
+
+        kw: Dict[str, Any] = {"row_factory": dict_row, "autocommit": autocommit}
+        # Disable server-side prepared statements on Neon/PgBouncer transaction poolers
+        if _is_pooler_url(url) or os.environ.get("CTI_PG_PREPARE_THRESHOLD", "").strip().lower() == "none":
+            kw["prepare_threshold"] = None
+        return kw
+
     def _init_pg_pool(self, url: str):
         safe_url = normalize_postgres_url(url)
         try:
-            from psycopg.rows import dict_row
             from psycopg_pool import ConnectionPool
 
             self._pg_driver = "psycopg"
-            return ConnectionPool(
-                conninfo=safe_url,
-                min_size=self._min_pool_size,
-                max_size=self._max_pool_size,
-                kwargs={"row_factory": dict_row, "autocommit": False},
-                open=True,
-            )
+            kw = self._pg_connect_kwargs(url, autocommit=False)
+            check_fn = getattr(ConnectionPool, "check_connection", None)
+            pool_kw: Dict[str, Any] = {
+                "conninfo": safe_url,
+                "min_size": self._min_pool_size,
+                "max_size": self._max_pool_size,
+                "kwargs": kw,
+                "open": True,
+            }
+            if check_fn is not None:
+                pool_kw["check"] = check_fn
+            return ConnectionPool(**pool_kw)
         except ImportError:
             return None
 
@@ -259,10 +318,9 @@ class SyncDatabase:
         safe_url = normalize_postgres_url(url)
         try:
             import psycopg
-            from psycopg.rows import dict_row
 
             self._pg_driver = "psycopg"
-            return psycopg.connect(safe_url, row_factory=dict_row, autocommit=autocommit)
+            return psycopg.connect(safe_url, **self._pg_connect_kwargs(url, autocommit=autocommit))
         except ImportError:
             import psycopg2
             import psycopg2.extras
@@ -313,6 +371,9 @@ class SyncDatabase:
                 cur.execute(
                     "INSERT INTO schema_migrations (version, name) VALUES (4, 'worker_runs') ON CONFLICT DO NOTHING"
                 )
+                cur.execute(
+                    "INSERT INTO schema_migrations (version, name) VALUES (5, 'org_files') ON CONFLICT DO NOTHING"
+                )
                 conn.commit()
         else:
             with self._lock:
@@ -331,6 +392,9 @@ class SyncDatabase:
                 )
                 self._conn.execute(
                     "INSERT OR IGNORE INTO schema_migrations (version, name) VALUES (4, 'worker_runs')"
+                )
+                self._conn.execute(
+                    "INSERT OR IGNORE INTO schema_migrations (version, name) VALUES (5, 'org_files')"
                 )
                 self._conn.commit()
 
@@ -638,15 +702,21 @@ class SyncDatabase:
 
     @contextmanager
     def org_advisory_lock(self, org_id: str) -> Iterator[None]:
-        """Acquire a cluster-wide advisory mutex on a DEDICATED PostgreSQL connection.
+        """Acquire a cluster-wide advisory mutex on a DEDICATED direct PostgreSQL connection.
 
-        Using a dedicated autocommit connection prevents blocking unrelated pooled queries
-        and avoids silently dropping session-level locks if a shared connection reconnects.
+        Uses ``DATABASE_URL_UNPOOLED`` / ``POSTGRES_URL_NON_POOLING`` when running behind a
+        PgBouncer transaction pooler (such as Neon's ``-pooler`` host). If only a pooler URL
+        is available with no direct URL, falls back safely without holding a session lock on a
+        transaction-pooled backend.
         """
         if not self.is_pg:
             yield
             return
-        lock_conn = self._connect_pg(self.db_url, autocommit=True)
+        lock_url = resolve_unpooled_database_url() or self.db_url
+        if _is_pooler_url(lock_url):
+            yield
+            return
+        lock_conn = self._connect_pg(lock_url, autocommit=True)
         try:
             cur = lock_conn.cursor()
             cur.execute("SELECT pg_advisory_lock(hashtext(%s))", (str(org_id or "vil"),))
@@ -893,6 +963,66 @@ class SyncDatabase:
             (str(org_id or "vil"),),
         )
 
+    # -- DB-backed Org Files (for stateless serverless cold starts) ---------
+    def save_org_file(
+        self,
+        org_id: str,
+        file_key: str,
+        rel_path: str,
+        content: bytes,
+        actor: str = "system",
+    ) -> str:
+        oid = str(org_id or "vil")
+        digest = hashlib.sha256(content).hexdigest()
+        b64 = base64.b64encode(content).decode("ascii")
+        now_s = datetime.now().isoformat(timespec="seconds")
+        with self.transaction():
+            existing = self.fetchone(
+                "SELECT 1 FROM org_files WHERE org_id = ? AND file_key = ?",
+                (oid, file_key),
+            )
+            if existing:
+                self.execute(
+                    "UPDATE org_files SET rel_path = ?, payload_b64 = ?, sha256 = ?, updated_by = ?, updated_at = ? "
+                    "WHERE org_id = ? AND file_key = ?",
+                    (rel_path, b64, digest, str(actor or "system"), now_s, oid, file_key),
+                )
+            else:
+                self.execute(
+                    "INSERT INTO org_files (org_id, file_key, rel_path, payload_b64, sha256, updated_by, updated_at) "
+                    "VALUES (?,?,?,?,?,?,?)",
+                    (oid, file_key, rel_path, b64, digest, str(actor or "system"), now_s),
+                )
+        return digest
+
+    def list_org_files(self, org_id: str) -> List[Dict[str, Any]]:
+        rows = self.fetchall(
+            "SELECT file_key, rel_path, payload_b64, sha256, updated_by, updated_at "
+            "FROM org_files WHERE org_id = ?",
+            (str(org_id or "vil"),),
+        )
+        out: List[Dict[str, Any]] = []
+        for r in rows:
+            try:
+                raw = base64.b64decode((r.get("payload_b64") or "").encode("ascii"))
+            except Exception:
+                continue
+            out.append({
+                "file_key": r["file_key"],
+                "rel_path": r["rel_path"],
+                "content": raw,
+                "sha256": r.get("sha256") or "",
+                "updated_by": r.get("updated_by") or "",
+                "updated_at": r.get("updated_at") or "",
+            })
+        return out
+
+    def delete_org_file(self, org_id: str, file_key: str) -> None:
+        self.execute(
+            "DELETE FROM org_files WHERE org_id = ? AND file_key = ?",
+            (str(org_id or "vil"), str(file_key)),
+        )
+
     # -- Persistent Worker Schedule & Retry State -------------------------
     def get_worker_run(self, org_id: str, run_date: str) -> Optional[Dict[str, Any]]:
         return self.fetchone(
@@ -935,21 +1065,20 @@ class SyncDatabase:
 
     def get_metrics_snapshot(self) -> Dict[str, Any]:
         """Return lightweight aggregate counters for Prometheus /metrics scraping."""
-        def _count(table: str, where: str = "") -> int:
-            sql = f"SELECT COUNT(*) AS n FROM {table}" + (f" WHERE {where}" if where else "")
-            row = self.fetchone(sql)
+        def _count(sql: str, params: Sequence[Any] = ()) -> int:
+            row = self.fetchone(sql, params)
             return int((row or {}).get("n") or 0)
 
         return {
-            "users_total": _count("users"),
-            "sessions_active": _count("sessions", "expires_at > %s" % time.time()),
-            "orgs_total": _count("organizations"),
-            "advisories_total": _count("advisories"),
-            "published_total": _count("published_advisories"),
-            "jobs_running": _count("distributed_jobs", "status = 'running'"),
-            "audit_events_total": _count("audit_log"),
-            "worker_runs_failed": _count("worker_runs", "status = 'failed'"),
-            "learning_orgs": _count("continuous_learning_state"),
+            "users_total": _count("SELECT COUNT(*) AS n FROM users"),
+            "sessions_active": _count("SELECT COUNT(*) AS n FROM sessions WHERE expires_at > ?", (time.time(),)),
+            "orgs_total": _count("SELECT COUNT(*) AS n FROM organizations"),
+            "advisories_total": _count("SELECT COUNT(*) AS n FROM advisories"),
+            "published_total": _count("SELECT COUNT(*) AS n FROM published_advisories"),
+            "jobs_running": _count("SELECT COUNT(*) AS n FROM distributed_jobs WHERE status = 'running'"),
+            "audit_events_total": _count("SELECT COUNT(*) AS n FROM audit_log"),
+            "worker_runs_failed": _count("SELECT COUNT(*) AS n FROM worker_runs WHERE status = 'failed'"),
+            "learning_orgs": _count("SELECT COUNT(*) AS n FROM continuous_learning_state"),
         }
 
 

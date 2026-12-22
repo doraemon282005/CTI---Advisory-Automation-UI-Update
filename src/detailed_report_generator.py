@@ -173,6 +173,14 @@ class DetailedAdvisoryReportGenerator:
                 continue
             self._para(doc, protos, "list", str(item) if has_numbering else "\u2022 " + str(item))
 
+    def _numbered_bullets(self, doc, protos, items: Sequence[str]):
+        clean = [re.sub(r"^\s*(?:\d+[.)]\s*|[-*\u2022]\s*)", "", str(i)).strip() for i in items if str(i).strip()]
+        if not clean or clean == ["No relevant info found."]:
+            self._para(doc, protos, "normal", "No relevant info found.")
+            return
+        for idx, item in enumerate(clean, start=1):
+            self._para(doc, protos, "list", "%d. %s" % (idx, item))
+
     @staticmethod
     def _set_cell_text(tc, text: str) -> None:
         paragraphs = tc.findall(qn("w:p"))
@@ -376,15 +384,27 @@ class DetailedAdvisoryReportGenerator:
         })
         self._heading(doc, protos, "1. Digest Overview")
         self._bullets(doc, protos, content["summary_points"])
-        self._heading(doc, protos, "2. Highlighted CVEs & Products")
-        if content["products"]:
+        self._heading(doc, protos, "2. Affected Applications & Details")
+        if content.get("affected_entries"):
+            self._bullets(doc, protos, content["affected_entries"])
+        elif content["products"]:
             self._para(doc, protos, "normal", "Affected products: %s" % "; ".join(content["products"]))
         if content["cves"]:
-            self._para(doc, protos, "normal", "Referenced CVEs: %s" % ", ".join(content["cves"]))
-        if not content["products"] and not content["cves"]:
+            self._heading(doc, protos, "CVE Details", 2)
+            self._bullets(
+                doc, protos,
+                [
+                    "%s — CVSS: %s | EPSS: %s | KEV: %s%s" % (
+                        row["cve"], row["cvss"], row["epss"], row["kev"],
+                        (" — %s" % row["description"]) if row.get("description") else "",
+                    )
+                    for row in content.get("cve_details_rows") or []
+                ] or [", ".join(content["cves"])],
+            )
+        elif not content["products"]:
             self._para(doc, protos, "normal", "See source digest links below for individual items.")
         self._heading(doc, protos, "3. Recommended Actions")
-        self._bullets(doc, protos, content["immediate_actions"])
+        self._numbered_bullets(doc, protos, content["immediate_actions"])
         self._heading(doc, protos, "4. References")
         for url in content["references"]:
             self._hyperlink(doc, protos, url)
@@ -441,12 +461,30 @@ class DetailedAdvisoryReportGenerator:
             self._bullets(doc, protos, content["summary_points"])
             self._heading(doc, protos, "2. Why this matters to us")
             self._para(doc, protos, "normal", content["why_it_matters"])
-            if content["products"]:
-                self._para(doc, protos, "normal", "Affected products: %s" % "; ".join(content["products"]))
-            if content["versions"]:
-                self._para(doc, protos, "normal", "Affected versions: %s" % "; ".join(content["versions"]))
+            self._heading(doc, protos, "Threat Details — Impact", 2)
+            self._bullets(doc, protos, content.get("impact_details") or ["No relevant info found."])
+            self._heading(doc, protos, "Threat Details — Attack Scenarios", 2)
+            self._bullets(doc, protos, content.get("attack_scenarios") or ["No relevant info found."])
+            if content.get("affected_entries"):
+                self._heading(doc, protos, "Affected Applications & Versions", 2)
+                self._bullets(doc, protos, content["affected_entries"])
+            elif content["products"] or content["versions"]:
+                self._heading(doc, protos, "Affected Applications & Versions", 2)
+                if content["products"]:
+                    self._para(doc, protos, "normal", "Affected products: %s" % "; ".join(content["products"]))
+                if content["versions"]:
+                    self._para(doc, protos, "normal", "Affected versions: %s" % "; ".join(content["versions"]))
             if content["cves"]:
-                self._para(doc, protos, "normal", "CVEs: %s" % ", ".join(content["cves"]))
+                self._heading(doc, protos, "CVE Details", 2)
+                cve_bullets = []
+                for row in content.get("cve_details_rows") or []:
+                    line = "%s — CVSS: %s | EPSS: %s | KEV: %s" % (row["cve"], row["cvss"], row["epss"], row["kev"])
+                    if row.get("affected_versions"):
+                        line += " | Affected Versions: %s" % row["affected_versions"]
+                    if row.get("description"):
+                        line += " — %s" % row["description"]
+                    cve_bullets.append(line)
+                self._bullets(doc, protos, cve_bullets or [", ".join(content["cves"])])
 
             self._heading(doc, protos, "3. Indicators of Compromise")
             ioc_rows = [[ioc["type"], ioc["value"], ioc["context"]] for ioc in content["iocs"]]
@@ -488,9 +526,9 @@ class DetailedAdvisoryReportGenerator:
 
             self._heading(doc, protos, "8. Recommended Actions")
             self._heading(doc, protos, "Immediate (24 to 72 hours)", 2)
-            self._bullets(doc, protos, content["immediate_actions"])
+            self._numbered_bullets(doc, protos, content["immediate_actions"])
             self._heading(doc, protos, "Short term", 2)
-            self._bullets(doc, protos, content["short_term_actions"])
+            self._numbered_bullets(doc, protos, content["short_term_actions"])
 
             self._heading(doc, protos, "9. References")
             for url in ordered_references(record, content["cves"]):

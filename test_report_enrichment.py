@@ -204,7 +204,7 @@ class ReportTabTests(unittest.TestCase):
         self.assertIn("B15:E15", merged)
         self.assertIn("B16:E16", merged)
         self.assertEqual(ws["A15"].value, "Recommendation")
-        self.assertTrue(ws["B15"].value.startswith("\u2022"))
+        self.assertTrue(ws["B15"].value.startswith("1. "))
         self.assertTrue(ws["B16"].value.startswith("https://"))
 
     def test_patching_table_suppresses_na_cve_metrics(self):
